@@ -1,0 +1,67 @@
+name: Linux
+
+# Builds the Linux app, then installs and runs it on Ubuntu 24.04 and in KDE neon's own image, on X11 and Wayland.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/linux.yml']
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable && corepack pnpm install --frozen-lockfile
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+      - run: corepack pnpm --filter @bitchord/desktop typecheck && corepack pnpm --filter @bitchord/desktop test
+      - run: corepack pnpm --dir desktop build:app
+      - run: corepack pnpm --dir desktop exec electron-builder --linux --publish never
+      - run: ls -la desktop/release && dpkg-deb -I desktop/release/*.deb && dpkg-deb -c desktop/release/*.deb | grep -E 'chrome-sandbox|appy-music$|\.desktop|hicolor'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: desktop/desktop/release/AppyMusic-*
+          compression-level: 0
+
+  test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-24.04, kde-neon]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: files
+      - name: On Ubuntu 24.04
+        if: matrix.system == 'ubuntu-24.04'
+        run: sudo bash desktop/packaging/test-linux.sh files/*.deb results files/*.AppImage
+      - name: In KDE neon
+        if: matrix.system == 'kde-neon'
+        run: |
+          docker pull -q invent-registry.kde.org/neon/docker-images/plasma:user
+          docker run --rm --privileged --shm-size=1g -u root -v "$PWD:/work" -w /work --entrypoint bash invent-registry.kde.org/neon/docker-images/plasma:user desktop/packaging/test-linux.sh "$(ls files/*.deb)" results "$(ls files/*.AppImage)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.system }}
+          path: results

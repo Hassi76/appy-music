@@ -72,7 +72,7 @@ function assetPatterns(kind: InstallKind, arch: string): RegExp[] {
       // Apple silicon takes its own build first, and runs the Intel one under Rosetta.
       return arch === 'arm64' ? [/-mac-arm64\.dmg$/i, /-mac-x64\.dmg$/i] : [/-mac-x64\.dmg$/i];
     case 'appimage':
-      return arch === 'x64' ? [/-linux-x86_64\.AppImage$/i] : [];
+      return arch === 'x64' ? [/-Linux\.AppImage$/i, /-linux-x86_64\.AppImage$/i] : [];
     case 'deb':
       return arch === 'x64' ? [/-Linux\.deb$/i, /-linux-amd64\.deb$/i] : [];
   }

@@ -5,6 +5,7 @@
   "description": "Appy Music for Windows, macOS and Linux",
   "author": "Appy Music, based on BitChord by Kushagra Singh and contributors",
   "productName": "Appy Music",
+  "desktopName": "appy-music.desktop",
   "license": "GPL-3.0-only",
   "main": "out/main.cjs",
   "scripts": {

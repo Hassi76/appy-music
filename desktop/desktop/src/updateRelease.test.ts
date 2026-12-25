@@ -60,8 +60,9 @@ describe('updateRelease', () => {
 
   it("picks this machine's installer", () => {
     expect(pickAsset(ASSETS, 'nsis', 'x64')?.name).toBe('BitChord-1.12.0-win-x64.exe');
-    const ours = ['Android.apk', 'Windows.exe', 'macOS-Intel.zip', 'Linux.deb', 'Linux.tar.gz'].map((name) => asset(`AppyMusic-1.0.1-${name}`));
+    const ours = ['Android.apk', 'Windows.exe', 'macOS-Intel.zip', 'Linux.deb', 'Linux.AppImage', 'Linux.tar.gz'].map((name) => asset(`AppyMusic-1.0.1-${name}`));
     expect(pickAsset(ours, 'nsis', 'x64')?.name).toBe('AppyMusic-1.0.1-Windows.exe');
+    expect(pickAsset(ours, 'appimage', 'x64')?.name).toBe('AppyMusic-1.0.1-Linux.AppImage');
     expect(pickAsset(ours, 'deb', 'x64')?.name).toBe('AppyMusic-1.0.1-Linux.deb');
     expect(pickAsset(ASSETS, 'nsis', 'arm64')?.name).toBe('BitChord-1.12.0-win-x64.exe');
     expect(pickAsset(ASSETS, 'dmg', 'arm64')?.name).toBe('BitChord-1.12.0-mac-arm64.dmg');

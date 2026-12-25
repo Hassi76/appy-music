@@ -130,7 +130,8 @@ app.whenReady().then(() => powerMonitor.on('shutdown', letGo));
 export const onSessionEnd = letGo;
 
 /** tray.png, with tray@2x.png and tray@3x.png picked up for high-density screens. */
-const trayImage = () => nativeImage.createFromPath(join(__dirname, '..', 'build', 'tray.png'));
+// Linux panels draw the icon at their own size (22 px and up in Plasma), so they get one big enough to scale down.
+const trayImage = () => nativeImage.createFromPath(join(__dirname, '..', 'build', process.platform === 'linux' ? 'tray-linux.png' : 'tray.png'));
 
 function showWindow(window: BrowserWindow | null, create: () => void): void {
   if (!window || window.isDestroyed()) return create();
