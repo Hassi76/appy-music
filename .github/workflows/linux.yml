@@ -58,8 +58,15 @@ jobs:
       - name: In KDE neon
         if: matrix.system == 'kde-neon'
         run: |
-          docker pull -q invent-registry.kde.org/neon/docker-images/plasma:user
-          docker run --rm --privileged --shm-size=1g -u root -v "$PWD:/work" -w /work --entrypoint bash invent-registry.kde.org/neon/docker-images/plasma:user desktop/packaging/test-linux.sh "$(ls files/*.deb)" results "$(ls files/*.AppImage)"
+          image=invent-registry.kde.org/neon/docker-images/plasma:user
+          for n in 1 2 3; do docker pull -q $image && break; sleep 10; done
+          if ! docker image inspect $image > /dev/null 2>&1; then
+            echo "KDE's image server refused; making the same system from KDE neon's own archive"
+            image=neon-from-archive
+            docker build -q -t $image -f desktop/packaging/neon.Dockerfile desktop/packaging
+          fi
+          docker run --rm $image true 2>/dev/null; docker run --rm -u root --entrypoint bash $image -c '. /etc/os-release; echo "$PRETTY_NAME"; apt-cache policy kwin-wayland plasma-desktop | grep -E "^[a-z]|Installed"'
+          docker run --rm --privileged --shm-size=1g -u root -v "$PWD:/work" -w /work --entrypoint bash $image desktop/packaging/test-linux.sh "$(ls files/*.deb)" results "$(ls files/*.AppImage)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

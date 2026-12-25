@@ -3,7 +3,8 @@
 # own window manager, on X11 and on Wayland, without --no-sandbox. Leaves screenshots and logs in $2.
 #   test-linux.sh <package.deb> <results dir> [AppImage]      as root
 set -u
-deb=$(realpath "$1"); out=$(realpath -m "$2"); image=${3:+$(realpath "$3")}; mkdir -p "$out"; chmod 777 "$out"
+deb=$(realpath "$1"); final=$(realpath -m "$2"); out=/tmp/appy-results; image=${3:+$(realpath "$3")}; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+trap 'mkdir -p "$final"; cp -r "$out/." "$final/"; chmod -R a+rwX "$final"' EXIT
 fail=0; ok(){ echo "PASS  $*"; }; no(){ echo "FAIL  $*"; fail=1; }
 . /etc/os-release; echo "== $PRETTY_NAME"
 export DEBIAN_FRONTEND=noninteractive
@@ -15,7 +16,7 @@ app=/opt/"Appy Music"
 entry=/usr/share/applications/appy-music.desktop
 [ -f "$entry" ] && desktop-file-validate "$entry" && ok "menu entry is valid" || no "menu entry"
 cat "$entry"
-[ -f /usr/share/icons/hicolor/512x512/apps/appy-music.png ] && ok "icon is in the theme" || { no "icon"; find /usr/share/icons -name 'appy-music*'; }
+n=$(ls /usr/share/icons/hicolor/{16x16,22x22,32x32,48x48,64x64,128x128,256x256,512x512}/apps/appy-music.png 2>/dev/null | wc -l); [ "$n" = 8 ] && ok "icon is in the theme at every size" || { no "icon"; find /usr/share/icons -name 'appy-music*'; }
 missing=$(ldd "$app/appy-music" | grep 'not found'); [ -z "$missing" ] && ok "every library is there" || no "missing: $missing"
 command -v appy-music > /dev/null && ok "appy-music command" || no "command"
 id tester > /dev/null 2>&1 || useradd -m tester
@@ -56,7 +57,7 @@ if command -v kwin_wayland > /dev/null; then
 else echo "SKIP  no kwin_wayland on this system"; fi
 if [ -n "$image" ]; then
   mkdir -p "$out/appimage"; chmod 777 "$out/appimage"
-  chmod 755 "$image"; cp "$image" /tmp/appy.AppImage
+  cp "$image" /tmp/appy.AppImage; chmod 755 /tmp/appy.AppImage
   su tester -c "xvfb-run -a -s '-screen 0 1400x900x24' dbus-run-session -- bash /tmp/session.sh x11 '$out/appimage' /tmp/appy.AppImage" 2>/dev/null || true
   mv "$out/appimage/x11.state" "$out/appimage.state" 2>/dev/null; cp "$out/appimage/x11.log" "$out/appimage.log" 2>/dev/null; cat "$out/appimage.state"; grep -q ALIVE "$out/appimage.state" && ok "AppImage runs" || { no "AppImage"; tail -15 "$out/appimage.log"; }
 fi

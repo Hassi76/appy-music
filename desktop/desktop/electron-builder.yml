@@ -49,6 +49,8 @@ mac:
 linux:
   # The package name (@bitchord/desktop) can't name a file; Linux programs are lowercase.
   executableName: appy-music
+  # One file per size: a lone 1024 px icon lands where no menu looks for it.
+  icon: build/icons
   artifactName: AppyMusic-${version}-Linux.${ext}
   category: AudioVideo;Audio;Player
   maintainer: Appy Music <noreply@example.com>
@@ -59,6 +61,7 @@ linux:
   desktop:
     entry:
       GenericName: Music Player
+      Comment: Plays your music and mixes one song into the next
       Keywords: music;player;audio;automix;youtube;flac;lossless;
       StartupNotify: 'true'
   target:
