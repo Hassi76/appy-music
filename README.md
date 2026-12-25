@@ -11,7 +11,13 @@
 
 ## Screenshots
 
-<!-- android-shots -->
+### Android
+
+<table align="center">
+<tr><td align="center"><img src="docs/android-player.png" alt="Now playing, in FLAC" width="250"><br>Now playing, in FLAC</td><td align="center"><img src="docs/android-lossless.png" alt="Free lossless, built in" width="250"><br>Free lossless, built in</td><td align="center"><img src="docs/android-icons.png" alt="Twelve icons" width="250"><br>Twelve icons</td></tr>
+<tr><td align="center"><img src="docs/android-effects.png" alt="Switch off what is heavy" width="250"><br>Switch off what is heavy</td><td align="center"><img src="docs/android-quality.png" alt="Sound quality" width="250"><br>Sound quality</td><td align="center"><img src="docs/android-colours.png" alt="Your own colours" width="250"><br>Your own colours</td></tr>
+</table>
+
 ### Windows
 
 <p align="center"><img src="docs/windows-home.png" alt="Appy Music on Windows" width="90%"></p>
