@@ -7,6 +7,7 @@
   "productName": "Appy Music",
   "desktopName": "appy-music.desktop",
   "license": "GPL-3.0-only",
+  "homepage": "https://hassi76.github.io/appy-music/",
   "main": "out/main.cjs",
   "scripts": {
     "build": "node scripts/build.mjs",
