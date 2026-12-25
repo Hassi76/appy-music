@@ -6,4 +6,4 @@ RUN apt-get update -qq && apt-get install -y -qq ca-certificates curl gnupg \
  && echo "deb [signed-by=/usr/share/keyrings/neon.gpg] https://archive.neon.kde.org/user noble main" > /etc/apt/sources.list.d/neon.list \
  && printf 'Package: *\nPin: origin archive.neon.kde.org\nPin-Priority: 700\n' > /etc/apt/preferences.d/neon \
  && apt-get update -qq && apt-get dist-upgrade -y -qq -o Dpkg::Options::=--force-overwrite \
- && apt-get install -y -qq --no-install-recommends -o Dpkg::Options::=--force-overwrite kwin-wayland kwin-x11 breeze-icon-theme xwayland dbus dbus-user-session
+ && apt-get install -y -qq -o Dpkg::Options::=--force-overwrite plasma-desktop plasma-workspace kwin-wayland kwin-x11 breeze-icon-theme breeze xwayland dbus dbus-user-session libgl1-mesa-dri libegl1 libglib2.0-bin fuse3

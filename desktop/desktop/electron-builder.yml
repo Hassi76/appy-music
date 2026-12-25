@@ -74,6 +74,7 @@ linux:
 deb:
   packageName: appy-music
   packageCategory: sound
+  afterInstall: build/linux-after-install.tpl
   # Names on both sides of Ubuntu 24.04's rename, which KDE neon is built on.
   depends:
     - libgtk-3-0t64 | libgtk-3-0
