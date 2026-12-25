@@ -1,12 +1,14 @@
+# Appy Music
+
 <p align="center"><img src="docs/banner.png" alt="Appy Music" width="100%"></p>
 
 <p align="center">
-  <b>A music player that mixes your songs like a DJ.</b><br>
-  Your own files, YouTube Music and free lossless recordings, for Android, Windows, macOS and Linux.
+  <b>A free, open source music player with Automix, which mixes your songs like a DJ.</b><br>
+  Your own files, YouTube Music and free lossless FLAC, for Android, Windows, macOS and Linux.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Hassi76/appy-music/releases/latest"><b>Download Appy Music 1.0.0</b></a>
+  <a href="https://github.com/Hassi76/appy-music/releases/latest"><b>Download Appy Music 1.0.0</b></a> · <a href="https://hassi76.github.io/appy-music/"><b>Website</b></a>
 </p>
 
 ## Screenshots
