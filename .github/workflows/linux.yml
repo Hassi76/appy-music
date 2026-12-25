@@ -29,8 +29,7 @@ jobs:
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
       - run: corepack pnpm --filter @bitchord/desktop typecheck && corepack pnpm --filter @bitchord/desktop test
-      - run: corepack pnpm --dir desktop build:app
-      - run: corepack pnpm --dir desktop exec electron-builder --linux --publish never
+      - run: corepack pnpm --dir desktop dist:linux
       - run: ls -la desktop/release && dpkg-deb -I desktop/release/*.deb && dpkg-deb -c desktop/release/*.deb | grep -E 'chrome-sandbox|appy-music$|\.desktop|hicolor'
       - uses: actions/upload-artifact@v4
         with:

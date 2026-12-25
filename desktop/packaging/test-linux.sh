@@ -12,16 +12,20 @@ apt-get update -qq
 apt-get install -y -qq "$deb" > "$out/install.log" 2>&1 && ok "installs with apt" || { no "install"; tail -20 "$out/install.log"; exit 1; }
 apt-get install -y -qq fuse3 xvfb dbus-x11 imagemagick x11-utils xdotool desktop-file-utils procps > "$out/tools.log" 2>&1 || no "test tools"
 apt-get install -y -qq kwin-x11 >> "$out/tools.log" 2>&1 || true
-app=/opt/"Appy Music"
+app=/opt/appy-music
 entry=/usr/share/applications/appy-music.desktop
 [ -f "$entry" ] && desktop-file-validate "$entry" && ok "menu entry is valid" || no "menu entry"
 cat "$entry"
 n=$(ls /usr/share/icons/hicolor/{16x16,22x22,32x32,48x48,64x64,128x128,256x256,512x512}/apps/appy-music.png 2>/dev/null | wc -l); [ "$n" = 8 ] && ok "icon is in the theme at every size" || { no "icon"; find /usr/share/icons -name 'appy-music*'; }
 missing=$(ldd "$app/appy-music" | grep 'not found'); [ -z "$missing" ] && ok "every library is there" || no "missing: $missing"
 command -v appy-music > /dev/null && ok "appy-music command" || no "command"
+[ "$(stat -c %a:%U "$app/chrome-sandbox")" = 4755:root ] && ok "sandbox helper is set up" || no "sandbox helper"
+case "$(sed -n "s/^Exec=//p" "$entry")" in *"$app/appy-music"*) ok "menu entry starts the right program";; *) no "menu entry program";; esac
+grep -qx "Name=Appy Music" "$entry" && ok "menu shows Appy Music" || no "menu name"
 id tester > /dev/null 2>&1 || useradd -m tester
 cat > /tmp/session.sh <<'S'
 mode=$1; out=$2; shift 2
+unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME
 export XDG_RUNTIME_DIR=/tmp/run-tester XDG_CURRENT_DESKTOP=KDE KDE_SESSION_VERSION=6 KDE_FULL_SESSION=true DESKTOP_SESSION=plasma LIBGL_ALWAYS_SOFTWARE=1 QT_QUICK_BACKEND=software
 mkdir -p $XDG_RUNTIME_DIR; chmod 700 $XDG_RUNTIME_DIR; cd ~
 if [ "$mode" = x11 ]; then

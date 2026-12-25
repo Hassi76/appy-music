@@ -60,6 +60,9 @@ linux:
   syncDesktopName: true
   desktop:
     entry:
+      # Linux builds set productName to appy-music (see dist:linux): it names the folder in /opt, and Chromium's sandbox
+      # helper cannot start a program whose path has a space in it.
+      Name: Appy Music
       GenericName: Music Player
       Comment: Plays your music and mixes one song into the next
       Keywords: music;player;audio;automix;youtube;flac;lossless;

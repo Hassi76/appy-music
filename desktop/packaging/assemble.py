@@ -128,4 +128,5 @@ It signs the app for your Mac, moves it to Applications and opens it.
 The app is not signed by a registered Apple developer, so opening it straight away makes macOS say it is damaged.
 ''', 0o644)
 
-linux(zips['linux-x64']); mac(zips['darwin-arm64'], 'AppleSilicon'); mac(zips['darwin-x64'], 'Intel')
+# Linux packages come from electron-builder on Linux (.github/workflows/linux.yml), where they are also tested.
+mac(zips['darwin-arm64'], 'AppleSilicon'); mac(zips['darwin-x64'], 'Intel')
