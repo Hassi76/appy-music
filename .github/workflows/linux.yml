@@ -3,6 +3,10 @@ name: Linux
 # Builds the Linux app, then installs and runs it on Ubuntu 24.04 and in KDE neon's own image, on X11 and Wayland.
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Put the tested files on this release, such as v1.0.0. Empty only tests.
+        default: ''
   push:
     branches: [main]
     paths: ['desktop/**', '.github/workflows/linux.yml']
@@ -71,3 +75,25 @@ jobs:
         with:
           name: results-${{ matrix.system }}
           path: results
+
+  # Only what has just been installed and run above goes out.
+  publish:
+    if: inputs.release != ''
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.release }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: files
+      - run: |
+          cd files; ls -la
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p SHA256SUMS.txt -O old.txt
+          files=$(ls AppyMusic-*-Linux.deb AppyMusic-*-Linux.AppImage AppyMusic-*-Linux.tar.gz)
+          { grep -v -- '-Linux\.' old.txt; sha256sum $files; } | sort -k2 > SHA256SUMS.txt; cat SHA256SUMS.txt
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber $files SHA256SUMS.txt

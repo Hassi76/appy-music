@@ -59,7 +59,7 @@ chmod 755 /tmp/session.sh
 check(){ local s="$out/$1.state"; cat "$s"; grep -q ALIVE "$s" && grep -qE 'windows: [1-9]' "$s" && ok "$2" || { no "$2"; tail -25 "$out/$1.log"; }; grep -q NOSANDBOX "$s" && no "$1 ran without its sandbox"; grep -q STUCK "$s" && no "$1 did not close"; true; }
 su - tester -c "cd ~; xvfb-run -a -s '-screen 0 1400x900x24' dbus-run-session -- bash /tmp/session.sh x11 '$out' appy-music"
 check x11 "runs on X11"; cat "$out/x11.window"
-command -v plasmashell > /dev/null && { cat "$out/x11.tray"; grep -q 'StatusNotifierItem' "$out/x11.tray" && ok "tray icon is in Plasma" || no "tray icon"; }
+command -v kded6 > /dev/null && { cat "$out/x11.tray"; grep -q 'StatusNotifierItem' "$out/x11.tray" && ok "tray icon is in Plasma" || no "tray icon"; }
 grep -q 'appy-music' "$out/x11.window" && ok "window belongs to its menu entry" || no "window class"
 if command -v kwin_wayland > /dev/null; then
   su - tester -c "dbus-run-session -- bash /tmp/session.sh wayland '$out' appy-music --ozone-platform=wayland"

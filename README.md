@@ -24,6 +24,10 @@
 
 <p align="center"><img src="docs/windows-home.png" alt="Appy Music on Windows" width="90%"></p>
 
+### Linux, on KDE neon
+
+<p align="center"><img src="docs/linux-home.png" alt="Appy Music running on KDE neon" width="90%"></p>
+
 ## Download
 
 Everything is on the [releases page](https://github.com/Hassi76/appy-music/releases/latest).
@@ -35,10 +39,11 @@ Everything is on the [releases page](https://github.com/Hassi76/appy-music/relea
 | **Windows** 10 or 11 | `AppyMusic-1.0.0-Windows.exe` | Run it. Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*. |
 | **macOS**, Apple silicon | `AppyMusic-1.0.0-macOS-AppleSilicon.zip` | Unzip it and follow `READ ME FIRST.txt`. |
 | **macOS**, Intel | `AppyMusic-1.0.0-macOS-Intel.zip` | The same. |
-| **Linux**, Debian and Ubuntu | `AppyMusic-1.0.0-Linux.deb` | `sudo apt install ./AppyMusic-1.0.0-Linux.deb` |
-| **Linux**, anything else | `AppyMusic-1.0.0-Linux.tar.gz` | Unpack it and run `install.sh`. |
+| **Linux**, KDE neon, Ubuntu 24.04 and Debian | `AppyMusic-1.0.0-Linux.deb` | `sudo apt install ./AppyMusic-1.0.0-Linux.deb` |
+| **Linux**, any system | `AppyMusic-1.0.0-Linux.AppImage` | Allow it to run (Properties, Permissions, or `chmod +x`), then open it. |
+| **Linux**, without packages | `AppyMusic-1.0.0-Linux.tar.gz` | Unpack it and run `appy-music`. |
 
-The Android and Windows apps have been run on real devices. The macOS and Linux packages were put together on Windows and have **not been run yet**, so please [open an issue](https://github.com/Hassi76/appy-music/issues) if one does not start. There is no iPhone version.
+The Android and Windows apps have been run on real devices. The Linux packages are installed and started automatically on Ubuntu 24.04 and on KDE neon's own packages, on X11 and Wayland, before they are published. The macOS app was put together on Windows and has **not been run yet**, so please [open an issue](https://github.com/Hassi76/appy-music/issues) if it does not start. There is no iPhone version.
 
 ## What it does
 
@@ -91,7 +96,7 @@ corepack pnpm --dir desktop build:app
 corepack pnpm --dir desktop exec electron-builder --publish never
 ```
 
-`desktop/packaging` holds the scripts that make the macOS and Linux packages on any system.
+On Linux, use `corepack pnpm --dir desktop dist:linux` in place of the last two lines. `desktop/packaging` holds the script that makes the macOS app on any system, and the Linux test.
 
 ## Licence
 
