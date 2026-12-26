@@ -79,7 +79,7 @@ fun SourcesPage(data: PageData) {
                     Choice("Kind", listOf(0 to "Addon", 1 to "Navidrome", 2 to "WebDAV"), kind.ordinal) { kind = SourceKind.entries[it]; status = "" }
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
                         Label(when (kind) {
-                            SourceKind.ADDON -> "The address of an addon that speaks BitChord's addon protocol. What it plays is up to whoever runs it, so only add ones you trust."
+                            SourceKind.ADDON -> "The address of an addon. What it plays is up to whoever runs it, so only add ones you trust."
                             SourceKind.SUBSONIC -> "Your own Navidrome, Airsonic, Gonic or other Subsonic server."
                             else -> "A folder of music on a NAS, Nextcloud or any WebDAV server. Songs are named from their files and folders."
                         }, Type.Caption, palette.dim, lines = 4)

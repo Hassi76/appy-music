@@ -196,7 +196,7 @@ async function currentSession(rejectedToken: string | null): Promise<Session> {
         } else {
           console.warn('BitChord: addon auth: the verification service didn’t answer', error);
           refusal = {
-            message: 'Couldn’t reach BitChord’s addon verification service',
+            message: 'Couldn’t reach the addon verification service',
             untilMs: Date.now() + TRANSIENT_BACKOFF_MS,
             transient: true,
           };
@@ -220,7 +220,7 @@ async function currentSession(rejectedToken: string | null): Promise<Session> {
 
 /** One call to the auth service. Its refusals are AttestRefused; anything else is transient. */
 async function service(path: string, init?: RequestInit): Promise<unknown> {
-  if (!AUTH_URL) throw new AttestRefused('This build of BitChord has no addon verification service configured');
+  if (!AUTH_URL) throw new AttestRefused('This build has no addon verification service configured');
   const response = await net.fetch(`${AUTH_URL}${path}`, {
     ...init,
     headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
@@ -237,10 +237,10 @@ async function service(path: string, init?: RequestInit): Promise<unknown> {
     // Not JSON: the status says enough.
   }
   if (response.status === 404) {
-    throw new AttestRefused('BitChord’s addon verification service doesn’t support the desktop app yet');
+    throw new AttestRefused('The addon verification service doesn’t support the desktop app yet');
   }
   throw new AttestRefused(
-    `BitChord couldn’t verify this computer: ${error.message || `HTTP ${response.status}`}`,
+    `Couldn’t verify this computer: ${error.message || `HTTP ${response.status}`}`,
     error.error === 'outdated_app' ? TRANSIENT_BACKOFF_MS : REFUSED_BACKOFF_MS,
   );
 }
@@ -305,7 +305,7 @@ function proof(s: Session, host: string): string {
 async function authHeaders(url: URL, rejectedToken: string | null): Promise<Record<string, string>> {
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (url.protocol !== 'https:' && !loopback) {
-    throw new AddonError('This addon asks for BitChord verification but isn’t using HTTPS', 'unauthenticated');
+    throw new AddonError('This addon asks for verification but isn’t using HTTPS', 'unauthenticated');
   }
   const s = await currentSession(rejectedToken);
   return { [TOKEN_HEADER]: s.token, [PROOF_HEADER]: proof(s, normalizeHost(url.hostname)) };
@@ -313,8 +313,8 @@ async function authHeaders(url: URL, rejectedToken: string | null): Promise<Reco
 
 function rejectionMessage(code: string | null): string {
   if (code === 'stale_proof') return 'This addon rejected the request because its clock, or this computer’s, is wrong';
-  if (code === 'unavailable') return 'This addon couldn’t check BitChord’s verification right now';
-  return `This addon didn’t accept BitChord’s verification${code ? ` (${code})` : ''}`;
+  if (code === 'unavailable') return 'This addon couldn’t check the verification right now';
+  return `This addon didn’t accept the verification${code ? ` (${code})` : ''}`;
 }
 
 function authState(): AddonAuthState {

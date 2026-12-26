@@ -62,7 +62,7 @@ function ConnectLinkRow() {
 const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tray';
 const COLOPHON_LINKS = [
   { label: 'GitHub', href: 'https://github.com/Velqoradevs/appy-music' },
-  { label: 'Based on BitChord', href: 'https://github.com/TeamBitChord/BitChord-PC' },
+  { label: 'Licences', href: 'https://github.com/Velqoradevs/appy-music/blob/main/NOTICE.md' },
 ] as const;
 
 /** Main settings page, mirroring the Android SettingsSheet layout. */

@@ -69,16 +69,16 @@ describe('SettingsPage colophon', () => {
     expect(footer).not.toBeNull();
     expect(footer!.textContent).toContain('Appy Music Desktop v1.11.0');
     expect(footer!.textContent).toContain('GitHub');
-    expect(footer!.textContent).toContain('Based on BitChord');
+    expect(footer!.textContent).toContain('Licences');
     expect(footer!.textContent).toContain('~YouTube Music & Listen Together Backend');
 
     const githubLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'GitHub')!;
     act(() => githubLink.click());
     expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/Velqoradevs/appy-music');
 
-    const devLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'Based on BitChord')!;
+    const devLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'Licences')!;
     act(() => devLink.click());
-    expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/TeamBitChord/BitChord-PC');
+    expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/Velqoradevs/appy-music/blob/main/NOTICE.md');
 
     const input = host.querySelector('input[aria-label="Search settings"]') as HTMLInputElement;
     act(() => {

@@ -1,0 +1,131 @@
+name: Windows and macOS
+
+# Builds the Windows and macOS apps, installs and starts them on real machines of each kind, and only then puts them on
+# a release that is still a draft, named after the version. A published release is never touched.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release-*']
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  build:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable && corepack pnpm install --frozen-lockfile
+      - run: corepack pnpm --filter @bitchord/desktop typecheck && corepack pnpm --filter @bitchord/desktop test && corepack pnpm --filter @bitchord/app test
+      - id: version
+        run: echo "version=$(node -p "require('./desktop/package.json').version")" >> "$GITHUB_OUTPUT"
+      - run: corepack pnpm --dir desktop build:app && corepack pnpm --dir desktop exec electron-builder --win --publish never
+      - run: |
+          pip install pillow
+          mkdir files && cp desktop/release/*-Windows.exe files/
+          node packaging/fetch.mjs desktop | grep darwin > zips.txt
+          mapfile -t zips < zips.txt
+          python packaging/assemble.py desktop/release/win-unpacked/resources/app.asar desktop/build/icon.png . ${{ steps.version.outputs.version }} files "${zips[@]}"
+          ls -la files
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop
+          path: desktop/files
+          compression-level: 0
+
+  windows:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop
+          path: files
+      - name: Install it and start it
+        shell: pwsh
+        run: |
+          Start-Process -Wait (Get-Item files/*-Windows.exe) -ArgumentList '/S'
+          $app = "$env:LOCALAPPDATA\Programs\Appy Music\Appy Music.exe"
+          Get-ChildItem (Split-Path $app) -Recurse -Include LICENSE.txt, NOTICE.md | ForEach-Object FullName
+          node desktop/packaging/try-app.mjs $app pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-windows
+          path: pictures
+
+  mac:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macos-26, arch: AppleSilicon }
+          - { system: macos-26-intel, arch: Intel }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop
+          path: files
+      - name: Install it as READ ME FIRST says, and start it
+        run: |
+          uname -m; sw_vers
+          mkdir box && ditto -x -k files/*-macOS-${{ matrix.arch }}.zip box
+          # What a browser leaves on a download.
+          xattr -r -w com.apple.quarantine "0081;00000000;Safari;" box || true
+          bash "$(ls -d box/*/)Install Appy Music.command"
+          sleep 8; pgrep -fl "Appy Music.app/Contents/MacOS" | head -3
+          pkill -f "Appy Music.app/Contents/MacOS" || true; sleep 3
+          codesign --verify --deep "/Applications/Appy Music.app" && echo "signature holds"
+          node desktop/packaging/try-app.mjs "/Applications/Appy Music.app/Contents/MacOS/$(defaults read "/Applications/Appy Music.app/Contents/Info" CFBundleExecutable)" pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-mac-${{ matrix.arch }}
+          path: pictures
+
+  publish:
+    needs: [build, windows, mac]
+    if: startsWith(github.ref_name, 'release-')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop
+          path: files
+      - run: |
+          test "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)" = true || { echo "$TAG is not a draft; leaving it alone"; exit 0; }
+          cd files; gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber AppyMusic-*; ls -la

@@ -100,4 +100,4 @@ On Linux, use `corepack pnpm --dir desktop dist:linux` in place of the last two 
 
 ## Licence
 
-[GNU GPL v3](LICENSE). Appy Music is built on [BitChord](https://github.com/TeamBitChord/BitChord) and other open source work, listed in [NOTICE.md](NOTICE.md). It is not made or endorsed by the BitChord project.
+[GNU GPL v3](LICENSE). The open source parts it uses, and who made them, are listed in [NOTICE.md](NOTICE.md).

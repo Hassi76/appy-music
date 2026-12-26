@@ -112,11 +112,11 @@ function DevicesPanel({ onDone }: { onDone: () => void }) {
       ))}
       {away.length > 0 && <Header>Paired, not here</Header>}
       {away.map((d) => (
-        <Row key={d.id} icon={iconOf(d)} title={d.name} subtitle="Open BitChord on it, on this network" disabled />
+        <Row key={d.id} icon={iconOf(d)} title={d.name} subtitle="Open its app, on this network" disabled />
       ))}
       {devices.length === 0 && (
         <p className="px-2 py-1.5 type-footnote text-secondary">
-          Open BitChord on your phone, on the same Wi-Fi, its hotspot or USB tethering. It shows up here to pair.
+          Phones that support Connect show up here to pair, on the same Wi-Fi, a hotspot or USB tethering.
         </p>
       )}
       <div className="mx-2 my-1 h-px bg-white/10" />
@@ -172,5 +172,5 @@ function subtitleOf(d: ConnectDevice, active: boolean): string {
   if (active) return d.state?.playing ? 'Playing' : 'Paused';
   const s = d.state;
   if (s?.active && s.playing && s.track) return `Playing ${s.track.title}`;
-  return 'BitChord · Same network';
+  return 'Same network';
 }

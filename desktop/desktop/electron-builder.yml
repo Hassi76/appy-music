@@ -1,9 +1,9 @@
-# BitChord desktop: Windows (NSIS installer), macOS (DMG, Apple silicon and
+# Appy Music desktop: Windows (NSIS installer), macOS (DMG, Apple silicon and
 # Intel) and Linux (AppImage and .deb). Built in CI by
 # .github/workflows/desktop.yml, one runner per OS.
 appId: com.appy.music.desktop
 productName: Appy Music
-copyright: Based on BitChord, © Kushagra Singh and contributors, GPL-3.0
+copyright: © Kushagra Singh and contributors, and Appy Music. GPL-3.0
 directories:
   output: release
   buildResources: build
@@ -16,6 +16,12 @@ files:
   - build/tray*.png
   - package.json
 asar: true
+# The licence and its notices go with every copy, as the GPL asks.
+extraResources:
+  - from: ../LICENSE
+    to: LICENSE.txt
+  - from: ../NOTICE.md
+    to: NOTICE.md
 asarUnpack:
   - out/*.node
 npmRebuild: false
@@ -55,7 +61,7 @@ linux:
   category: AudioVideo;Audio;Player
   maintainer: Appy Music <noreply@example.com>
   synopsis: Music player with Automix
-  description: Plays your music, YouTube Music and free lossless recordings, and mixes one song into the next. A modified version of BitChord for PC, under the GNU GPL v3.
+  description: Plays your music, YouTube Music and free lossless recordings, and mixes one song into the next. Free software under the GNU GPL v3.
   # Ties the window to its menu entry, so Plasma and other Wayland desktops show the right icon.
   syncDesktopName: true
   desktop:

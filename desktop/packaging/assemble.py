@@ -101,7 +101,7 @@ def mac(source, arch):
             if i.filename == 'Electron.app/Contents/Info.plist':
                 p = plistlib.loads(data)
                 p.update(CFBundleName='Appy Music', CFBundleDisplayName='Appy Music', CFBundleIdentifier='com.appy.music.desktop', CFBundleShortVersionString=version, CFBundleVersion=version,
-                         LSApplicationCategoryType='public.app-category.music', NSHumanReadableCopyright='Based on BitChord, GPL-3.0', NSLocalNetworkUsageDescription='To reach music servers and players on your network.')
+                         LSApplicationCategoryType='public.app-category.music', NSHumanReadableCopyright='(c) Kushagra Singh and contributors, and Appy Music. GPL-3.0', NSLocalNetworkUsageDescription='To reach music servers and players on your network.')
                 data = plistlib.dumps(p)
             if i.filename == 'Electron.app/Contents/Resources/electron.icns': data = icns
             n = zipfile.ZipInfo(name, i.date_time); n.create_system = 3; n.external_attr = i.external_attr; n.compress_type = zipfile.ZIP_DEFLATED

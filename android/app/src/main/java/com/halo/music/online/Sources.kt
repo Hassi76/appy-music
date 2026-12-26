@@ -111,7 +111,7 @@ class Sources(private val secure: SecureStore, private val list: () -> List<Musi
         when (source.kind) {
             SourceKind.ADDON -> {
                 val manifest = read(source, address(source, "manifest.json"))
-                if (manifest.flag("bitchordAuth")) throw IOException("This addon only serves the BitChord app itself")
+                if (manifest.flag("bitchordAuth")) throw IOException("This addon only serves its own app")
                 val can = (manifest["resources"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
                 if (can.isNotEmpty() && "search" !in can) throw IOException("This addon cannot be searched")
                 "Connected to ${manifest.text("name") ?: "the addon"}"
