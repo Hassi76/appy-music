@@ -18,8 +18,10 @@ import XCTest
 
     private func measure(_ analyzer: Analyzer, _ songs: [Song]) async throws {
         analyzer.prepare(songs.map { ($0, Library.url($0)) })
-        for _ in 0..<600 where !songs.allSatisfy(analyzer.isMeasured) { try await Task.sleep(for: .milliseconds(200)) }
-        XCTAssertTrue(songs.allSatisfy(analyzer.isMeasured), "the songs were not measured in two minutes")
+        let started = Date.now
+        for _ in 0..<3000 where !songs.allSatisfy(analyzer.isMeasured) { try await Task.sleep(for: .milliseconds(200)) }
+        XCTAssertTrue(songs.allSatisfy(analyzer.isMeasured), "the songs were not measured")
+        print("APPY measuring took \(Int(Date.now.timeIntervalSince(started))) s")
     }
 
     func testTempoIsFound() async throws {
@@ -95,7 +97,7 @@ import XCTest
 
     /// YouTube's sound comes as fragmented MP4, which has to open like any other file.
     func testFragmentedAudioOpens() async throws {
-        let from = seed.appending(path: "fragmented.m4a"), to = Folders.streamed.appending(path: "fragmented.m4a")
+        let from = seed.appending(path: "other/fragmented.m4a"), to = Folders.streamed.appending(path: "fragmented.m4a")
         try? FileManager.default.removeItem(at: to)
         try FileManager.default.copyItem(at: from, to: to)
         try await Fetcher.settle(to, expecting: 20)

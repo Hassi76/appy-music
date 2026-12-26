@@ -69,9 +69,9 @@ jobs:
         timeout-minutes: 15
         run: |
           set -o pipefail
-          WHAT=build-for-testing; TO='generic/platform=iOS Simulator'; ARCH=$(uname -m)
+          WHAT=build-for-testing; TO='generic/platform=iOS Simulator'; ARCH="arm64 x86_64"
           xcodebuild $WHAT -project AppyMusic.xcodeproj -scheme AppyMusic -configuration Release -destination "$TO" -derivedDataPath DerivedData \
-            -skipPackagePluginValidation -skipMacroValidation ENABLE_TESTABILITY=YES ARCHS=$ARCH CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
+            -skipPackagePluginValidation -skipMacroValidation ENABLE_TESTABILITY=YES ARCHS="$ARCH" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
             || { grep -E 'error:|fatal|Undefined|ld: |BUILD' build.log | sort -u | cut -c1-400 | head -80; exit 1; }
           tail -2 build.log
       - run: tar -czf products.tgz -C DerivedData/Build Products
@@ -99,7 +99,7 @@ jobs:
           set -o pipefail
           WHAT=build; TO='generic/platform=iOS'; ARCH=arm64
           xcodebuild $WHAT -project AppyMusic.xcodeproj -scheme AppyMusic -configuration Release -destination "$TO" -derivedDataPath DerivedData \
-            -skipPackagePluginValidation -skipMacroValidation ENABLE_TESTABILITY=YES ARCHS=$ARCH CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
+            -skipPackagePluginValidation -skipMacroValidation ENABLE_TESTABILITY=YES ARCHS="$ARCH" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
             || { grep -E 'error:|fatal|Undefined|ld: |BUILD' build.log | sort -u | cut -c1-400 | head -80; exit 1; }
           tail -2 build.log
       - run: |
@@ -112,12 +112,15 @@ jobs:
 
   test:
     needs: simulator
-    runs-on: macos-26-intel
-    timeout-minutes: 25
+    runs-on: ${{ matrix.mac }}
+    continue-on-error: ${{ matrix.mac == 'macos-26' }}
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        suite: [AppyTests, AppyUITests]
+        suite: [AppyTests, AppyUITests/TourTests/testMix, AppyUITests/TourTests/testWeb, AppyUITests/TourTests/testCustomise]
+        # The Intel ones decide. Apple silicon is quicker and closer to a phone, but often none is free.
+        mac: [macos-26-intel, macos-26]
     env:
       APPY_SEED: /tmp/appy-songs
       TEST_RUNNER_APPY_SEED: /tmp/appy-songs
@@ -131,12 +134,12 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS-26' in k for x in d[k] if x['name']=='iPhone 17 Pro'][-1])")
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID" &
-          (python3 -m venv /tmp/py && /tmp/py/bin/pip -q install numpy && /tmp/py/bin/python tools/make_songs.py "$APPY_SEED" && cp tools/fragmented.m4a "$APPY_SEED/")
+          (python3 -m venv /tmp/py && /tmp/py/bin/pip -q install numpy && /tmp/py/bin/python tools/make_songs.py "$APPY_SEED" && mkdir -p "$APPY_SEED/other" && cp tools/fragmented.m4a "$APPY_SEED/other/")
           wait; xcrun simctl bootstatus "$UDID" -b > /dev/null
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
           xcrun simctl ui "$UDID" appearance dark
       - name: Use it
-        timeout-minutes: 18
+        timeout-minutes: 22
         run: |
           xcrun simctl spawn "$UDID" log stream --level info --predicate 'subsystem == "com.appy.music"' --style compact > app.log 2>&1 &
           set +e
@@ -144,6 +147,10 @@ jobs:
           CODE=$?
           grep -E "APPY|error:|Test Case.*(passed|failed|skipped)|TEST " test.log | cut -c1-400
           echo "--- what the app said"; grep -v Filtering app.log | cut -c1-260 | tail -60
+          exit $CODE
+      - name: Pictures
+        if: always()
+        run: |
           xcrun xcresulttool export attachments --path Tests.xcresult --output-path shots > /dev/null
           python3 - <<'P'
           import json, os
@@ -152,11 +159,10 @@ jobs:
                   n = a['suggestedHumanReadableName']
                   os.rename('shots/' + a['exportedFileName'], 'shots/' + n.split('_')[0] + os.path.splitext(n)[1])
           P
-          exit $CODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: seen-${{ matrix.suite }}
+          name: seen-${{ matrix.mac }}-${{ strategy.job-index }}
           path: |
             ios/shots
             ios/*.log

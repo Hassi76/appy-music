@@ -37,6 +37,9 @@ import SwiftUI
         if let seed = ProcessInfo.processInfo.environment["APPY_SEED"],
            let files = try? FileManager.default.contentsOfDirectory(at: URL(filePath: seed), includingPropertiesForKeys: nil) {
             await library.take(files.filter { Library.kinds.contains($0.pathExtension) })
+            // These Macs draw without a graphics chip, and a drifting blur would leave nothing for the music.
+            store.settings.movingBackdrop = false
+            if ProcessInfo.processInfo.environment["APPY_MEASURE"] != nil { analyzer.prepare(library.songs.map { ($0, Library.url($0)) }) }
         }
         #endif
         await library.scan()

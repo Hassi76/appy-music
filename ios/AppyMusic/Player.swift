@@ -33,9 +33,15 @@ import SwiftUI
     @ObservationIgnored let analyzer: Analyzer
     @ObservationIgnored let fetcher: Fetcher
     @ObservationIgnored let library: Library
-    @ObservationIgnored let engine = AVAudioEngine()
-    @ObservationIgnored private var active: Deck
-    @ObservationIgnored private var spare: Deck
+    // Made when something is first played: opening the app must not wait for the phone's sound system.
+    @ObservationIgnored private(set) lazy var engine: AVAudioEngine = {
+        let engine = AVAudioEngine()
+        if let offline { try? engine.enableManualRenderingMode(.offline, format: offline, maximumFrameCount: 4096) }
+        return engine
+    }()
+    @ObservationIgnored private lazy var active = Deck(engine: engine)
+    @ObservationIgnored private lazy var spare = Deck(engine: engine)
+    @ObservationIgnored private var built = false
     @ObservationIgnored private var ordered: [Item]?
     @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private var ahead: Task<Void, Never>?
@@ -47,18 +53,14 @@ import SwiftUI
     @ObservationIgnored private(set) var beatErrors: [Double] = []
     /// Time as the mixing sees it. The tests render faster than real time and bring their own.
     @ObservationIgnored var now: () -> Double = { CACurrentMediaTime() }
-    @ObservationIgnored private let offline: Bool
+    @ObservationIgnored private let offline: AVAudioFormat?
 
     init(store: Store, library: Library, analyzer: Analyzer, fetcher: Fetcher, offline: AVAudioFormat? = nil) {
         self.store = store
         self.library = library
         self.analyzer = analyzer
         self.fetcher = fetcher
-        self.offline = offline != nil
-        if let offline { try? engine.enableManualRenderingMode(.offline, format: offline, maximumFrameCount: 4096) }
-        active = Deck(engine: engine)
-        spare = Deck(engine: engine)
-        applySound()
+        self.offline = offline
         if offline == nil {
             listen()
             queue = store.data.queue.map { Item(song: $0) }
@@ -123,7 +125,7 @@ import SwiftUI
     func setPlaying(_ on: Bool) {
         guard current != nil, on != playing else { return }
         if on {
-            guard active.item == current else { return start(at: position, play: true) }
+            guard built, active.item == current else { return start(at: position, play: true) }
             guard wake() else { return }
             playing = true
             active.play()
@@ -132,7 +134,7 @@ import SwiftUI
             playing = false
             active.pause()
             if spare.rolling { spare.pause() }
-            if !offline { engine.pause() }
+            if offline == nil { engine.pause() }
             keepPlace()
         }
         schedule()
@@ -150,14 +152,14 @@ import SwiftUI
     func seek(_ seconds: Double) {
         dropMix()
         position = min(max(0, seconds), max(0, duration - 0.5))
-        if active.item == current { active.seek(position) }
+        if built, active.item == current { active.seek(position) }
         announce()
     }
 
     private func start(at seconds: Double, play: Bool) {
         dropMix()
         guard let item = current else { return }
-        active.clear()
+        if built { active.clear() }
         position = seconds
         duration = item.song.duration
         loading = true
@@ -166,7 +168,7 @@ import SwiftUI
             do {
                 let url = try await fetcher.fetch(item.song)
                 guard !Task.isCancelled, current == item else { return }
-                guard !play || wake() else { loading = false; return }
+                guard wake() else { loading = false; return }
                 try active.load(item, url, at: seconds)
                 level(at: 1)
                 loading = false
@@ -197,12 +199,13 @@ import SwiftUI
 
     /// Starts the sound hardware. False, with a word to the listener, when something else has it.
     private func wake() -> Bool {
-        if engine.isRunning { return true }
+        if built, engine.isRunning { return true }
         do {
-            if !offline {
+            if offline == nil {
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, policy: .longFormAudio)
                 try AVAudioSession.sharedInstance().setActive(true)
             }
+            if !built { _ = (active, spare); built = true; applySound() }
             try engine.start()
             return true
         } catch {
@@ -240,7 +243,7 @@ import SwiftUI
     }
     /// Autoplay: more songs like the last one.
     private func extend() {
-        guard store.settings.autoplay, repeating == .off, !extending, !offline, let last = queue.last?.song else { return }
+        guard store.settings.autoplay, repeating == .off, !extending, offline == nil, let last = queue.last?.song else { return }
         extending = true
         Task {
             defer { extending = false }
@@ -279,7 +282,7 @@ import SwiftUI
 
     private func schedule() {
         timer?.invalidate()
-        guard playing, !offline else { return }
+        guard playing, offline == nil else { return }
         let wait: Double
         switch stage {
         case .blending: wait = 0.03
@@ -417,6 +420,7 @@ import SwiftUI
 
     /// Ends any mix now, leaving the active deck alone at its own tempo.
     private func dropMix() {
+        guard built else { return }
         if case .idle = stage {} else {
             stage = .idle
             spare.clear()
@@ -492,6 +496,7 @@ import SwiftUI
     // MARK: Sound
 
     func applySound() {
+        guard built else { return }
         let s = store.settings
         for deck in [active, spare] {
             deck.listening = s.speed
@@ -523,7 +528,7 @@ import SwiftUI
     @ObservationIgnored private var planned: [Double] = []
 
     var stats: String {
-        guard let file = active.file else { return "" }
+        guard built, let file = active.file else { return "" }
         let kind = file.url.pathExtension.uppercased().replacingOccurrences(of: "M4A", with: "AAC")
         return "\(kind)  ·  \((file.fileFormat.sampleRate / 1000).formatted()) kHz  ·  \(file.fileFormat.channelCount == 1 ? "Mono" : "Stereo")"
     }
@@ -533,7 +538,7 @@ import SwiftUI
 
     func sleep(minutes: Int?) {
         sleepAt = minutes.map { $0 == 0 ? .infinity : now() + Double($0) * 60 }
-        if case .idle = stage { active.fader = 1 }
+        if built, case .idle = stage { active.fader = 1 }
         if minutes == 0 { dropMix() }
     }
     private func driveSleep() {
@@ -552,7 +557,7 @@ import SwiftUI
         keepPlace()
     }
     func keepPlace() {
-        guard !offline else { return }
+        guard offline == nil else { return }
         store.data.queue = queue.map(\.song)
         store.data.index = index
         store.data.place = position
@@ -576,9 +581,9 @@ import SwiftUI
             // Headphones pulled out: the room should not hear the rest.
             if why == .oldDeviceUnavailable { MainActor.assumeIsolated { self?.setPlaying(false) } }
         }
-        center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+        center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.playing else { return }
+                guard let self, self.built, self.playing else { return }
                 if self.wake() { self.active.revive(); if self.spare.item != nil { self.spare.revive() } }
             }
         }
@@ -600,7 +605,7 @@ import SwiftUI
 
     /// The lock screen, Control Centre and the Dynamic Island.
     private func announce() {
-        guard !offline else { return }
+        guard offline == nil else { return }
         let center = MPNowPlayingInfoCenter.default()
         guard let song else { center.nowPlayingInfo = nil; return }
         var info: [String: Any] = [
