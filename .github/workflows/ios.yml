@@ -70,6 +70,7 @@ jobs:
         run: |
           set -o pipefail
           WHAT=build-for-testing; TO='generic/platform=iOS Simulator'; ARCH="arm64 x86_64"
+          for n in 1 2 3; do xcodebuild -resolvePackageDependencies -project AppyMusic.xcodeproj -derivedDataPath DerivedData > resolve.log 2>&1 && break; echo 'Packages did not arrive; again'; sleep 10; done
           xcodebuild $WHAT -project AppyMusic.xcodeproj -scheme AppyMusic -configuration Release -destination "$TO" -derivedDataPath DerivedData \
             -skipPackagePluginValidation -skipMacroValidation ENABLE_TESTABILITY=YES ARCHS="$ARCH" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
             || { set +e; grep -E 'error:|fatal|Undefined|ld: |^[0-9]+\.[[:space:]]' build.log | sort -u | cut -c1-400 | head -60; echo '--- the end of it'; grep -vE '^\s*(cd|export|/Applications|builtin)' build.log | tail -60 | cut -c1-400; exit 1; }
@@ -98,6 +99,7 @@ jobs:
         run: |
           set -o pipefail
           WHAT=build; TO='generic/platform=iOS'; ARCH=arm64
+          for n in 1 2 3; do xcodebuild -resolvePackageDependencies -project AppyMusic.xcodeproj -derivedDataPath DerivedData > resolve.log 2>&1 && break; echo 'Packages did not arrive; again'; sleep 10; done
           xcodebuild $WHAT -project AppyMusic.xcodeproj -scheme AppyMusic -configuration Release -destination "$TO" -derivedDataPath DerivedData \
             -skipPackagePluginValidation -skipMacroValidation ENABLE_TESTABILITY=YES ARCHS="$ARCH" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
             || { set +e; grep -E 'error:|fatal|Undefined|ld: |^[0-9]+\.[[:space:]]' build.log | sort -u | cut -c1-400 | head -60; echo '--- the end of it'; grep -vE '^\s*(cd|export|/Applications|builtin)' build.log | tail -60 | cut -c1-400; exit 1; }

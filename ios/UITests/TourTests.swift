@@ -94,7 +94,7 @@ final class TourTests: XCTestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 60))
         shot("19-account")
         button.tap()
-        XCTAssertTrue(app.webViews.textFields.firstMatch.waitForExistence(timeout: 120), "Google's page did not open")
+        XCTAssertTrue(app.webViews.textFields.firstMatch.waitForExistence(timeout: 300), "Google's page did not open")
         XCTAssertTrue(app.staticTexts["accounts.google.com"].firstMatch.exists)
         for i in 0..<4 { sleep(8); shot("20-google-\(i)") }
         // The page has to answer, not only exist: focus the field and see the keyboard come up.
@@ -110,12 +110,38 @@ final class TourTests: XCTestCase {
         app.buttons["Customise"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 20))
         shot("13-customise")
-        for (i, name) in ["14-sound", "15-look", "16-icons", "17-sources"].enumerated() {
-            app.swipeUp()
+        // A finger lands anywhere, so the page has to scroll from any kind of row.
+        let top = app.buttons["Sign In with Google"].firstMatch
+        for row in ["Songs Measured", "Length of a Mix", "Crossfade", "Even Loudness"] {
+            let found = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", row)).firstMatch
+            XCTAssertTrue(found.waitForExistence(timeout: 20), row)
+            let before = top.frame.minY
+            let from = found.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -110)), withVelocity: XCUIGestureVelocity(500), thenHoldForDuration: 0.3)
             sleep(1)
-            shot(name)
-            if i == 2, app.buttons["Gold"].firstMatch.isHittable { app.buttons["Gold"].firstMatch.tap(); sleep(2); shot("16b-icon-changed"); if app.alerts.firstMatch.exists { app.alerts.buttons.firstMatch.tap() } }
+            let moved = top.exists ? before - top.frame.minY : 999
+            print("APPY dragged from \(row): moved \(Int(moved))")
+            shot("14-from-" + row.replacingOccurrences(of: " ", with: "-"))
+            XCTAssertGreaterThan(moved, 40, "dragging from \(row) does not scroll")
+            for _ in 0..<2 where !(top.exists && abs(top.frame.minY - before) < 3) {
+                app.swipeDown(velocity: XCUIGestureVelocity(700)); sleep(1)
+                if !app.buttons["Done"].exists { app.buttons["Customise"].firstMatch.tap(); sleep(2) }
+            }
         }
+        func show(_ element: XCUIElement, _ name: String) {
+            for _ in 0..<12 where !(element.exists && element.isHittable) {
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.75))
+                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -330)), withVelocity: XCUIGestureVelocity(900), thenHoldForDuration: 0.2)
+            }
+            XCTAssertTrue(element.exists && element.isHittable, "\(name) cannot be reached")
+            shot(name)
+        }
+        show(app.buttons["Mono"].firstMatch, "16-icons")
+        app.buttons["Gold"].firstMatch.tap()
+        sleep(3)
+        shot("16b-icon-changed")
+        if app.alerts.firstMatch.exists { app.alerts.buttons.firstMatch.tap() }
+        show(app.staticTexts["Version"].firstMatch, "17-foot")
         app.buttons["Done"].tap()
         app.tabBars.buttons["Library"].tap()
         app.buttons["Favourites"].firstMatch.tap()
