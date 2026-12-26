@@ -7,6 +7,10 @@ import com.music.bitchord.data.sources.TrackMatcher
 class Hit(val id: String, val title: String, val artist: String, val seconds: Int)
 
 class SongMatcher {
+    /** What went wrong inside, if anything did: not the same as finding nothing. */
+    var problem: String? = null
+        private set
+
     /** The id of the hit that is [title] by [artist], or null. [seconds] is 0 when its length is not known. */
     fun pick(title: String, artist: String, seconds: Int, hits: List<Hit>): String? = runCatching {
         val candidates = hits.map { Song(it.id, it.title, it.artist, null, "${it.seconds / 60}:${(it.seconds % 60).toString().padStart(2, '0')}") }
@@ -15,5 +19,5 @@ class SongMatcher {
             // The last resort, the first hit, has to share the artist, so a stranger's song never gets in.
             ?: candidates.firstOrNull()?.takeIf { TrackMatcher.sharesArtist(artist, it.artist) && !TrackMatcher.isSevereMismatch(target.durationSec, TrackMatcher.secondsOf(it.durationText)) }
         best?.videoId
-    }.getOrNull()
+    }.onFailure { problem = it.toString() }.getOrNull()
 }

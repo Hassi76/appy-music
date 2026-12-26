@@ -115,14 +115,15 @@ jobs:
   test:
     needs: simulator
     runs-on: ${{ matrix.mac }}
-    continue-on-error: ${{ matrix.mac == 'macos-26' }}
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
+        # The screen tests need a Mac that can draw quickly. The engine is checked on both kinds of processor.
+        mac: [macos-26]
         suite: [AppyTests, AppyUITests/TourTests/testMix, AppyUITests/TourTests/testWeb, AppyUITests/TourTests/testCustomise, AppyUITests/TourTests/testSignIn, AppyUITests/TourTests/testLink]
-        # The Intel ones decide. Apple silicon is quicker and closer to a phone, but often none is free.
-        mac: [macos-26-intel, macos-26]
+        include:
+          - { mac: macos-26-intel, suite: AppyTests }
     env:
       APPY_SEED: /tmp/appy-songs
       TEST_RUNNER_APPY_SEED: /tmp/appy-songs

@@ -101,7 +101,7 @@ private typealias Song = AppyMusic.Song
         var worked = 0
         for (link, least) in [("https://open.spotify.com/playlist/5Rrf7mqN8uus2AaQQQNdc1", 400), ("https://open.spotify.com/album/4yP0hdKOZPNshxUOjY0cZj", 14),
             ("https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb", 40), ("https://music.amazon.in/user-playlists/a322b42ca2d04f40b5cab88dec96bcb7sune", 10),
-            ("https://www.deezer.com/en/album/302127", 10), ("https://music.youtube.com/playlist?list=PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj", 150)] {
+            ("https://www.jiosaavn.com/featured/trending-today/I3kvhipIy73uCJW60TJk1Q__", 10), ("https://www.deezer.com/en/album/302127", 10), ("https://music.youtube.com/playlist?list=PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj", 150)] {
             do {
                 let list = try await PlaylistLink.read(link)
                 print("APPY link \(list.service) | \(list.name) | \(list.tracks.count) | cut \(list.cutShort) | \(list.tracks.last?.title ?? "") - \(list.tracks.last?.artist ?? "")")
@@ -117,6 +117,8 @@ private typealias Song = AppyMusic.Song
         let hits = [Hit(id: "live", title: "Blinding Lights (Live)", artist: "The Weeknd", seconds: 260), Hit(id: "cover", title: "Blinding Lights", artist: "Somebody Else", seconds: 201), Hit(id: "it", title: "Blinding Lights", artist: "The Weeknd", seconds: 200)]
         XCTAssertEqual(matcher.pick(title: "Blinding Lights", artist: "The Weeknd", seconds: 200, hits: hits), "it")
         XCTAssertEqual(matcher.pick(title: "\u{15e}\u{131}mar\u{131}k", artist: "Tarkan", seconds: 0, hits: [Hit(id: "t", title: "Simarik", artist: "Tarkan", seconds: 190)]), "t")
+        XCTAssertEqual(matcher.pick(title: "\u{591c}\u{306b}\u{99c6}\u{3051}\u{308b}", artist: "YOASOBI", seconds: 261, hits: [Hit(id: "y", title: "\u{591c}\u{306b}\u{99c6}\u{3051}\u{308b}", artist: "YOASOBI", seconds: 262)]), "y")
+        XCTAssertNil(matcher.problem)
         XCTAssertNil(matcher.pick(title: "Nothing Like It", artist: "Nobody", seconds: 100, hits: hits))
         func release(_ tag: String, _ file: String, _ extra: String = "") -> String { "{\"tag_name\":\"\(tag)\",\"html_url\":\"https://github.com/a/b/releases/tag/\(tag)\",\"body\":\"- **New** [thing](https://x)\",\"assets\":[{\"name\":\"\(file)\"}]\(extra)}" }
         let all = Data("[\(release("v1.10.0", "AppyMusic-1.10.0-iPhone.ipa")),\(release("v1.9.0", "AppyMusic-1.9.0-iPhone.ipa")),\(release("v2.0.0", "AppyMusic-2.0.0-Android.apk")),\(release("v3.0.0", "AppyMusic-3.0.0-iPhone.ipa", ",\"prerelease\":true"))]".utf8)

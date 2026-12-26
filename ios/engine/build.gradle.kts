@@ -11,6 +11,14 @@ val shared = tasks.register<Sync>("shared") {
         listOf("MixRender", "BeatPhase").forEach { include("com/halo/music/automix/$it.kt") }
     }
     into(layout.buildDirectory.dir("shared"))
+    // Kotlin on iPhone does not know \p{L} and \p{N}, only the kinds of letter and number they stand for.
+    val short = "[^\\p{L}\\p{N}]"
+    val long = "[^\\p{Lu}\\p{Ll}\\p{Lt}\\p{Lm}\\p{Lo}\\p{Nd}\\p{Nl}\\p{No}]"
+    filesMatching("**/TrackMatcher.kt") { filter { it.replace(short, long) } }
+    doLast {
+        val matcher = destinationDir.walk().first { it.name == "TrackMatcher.kt" }.readText()
+        check(long in matcher && "\\p{L}" !in matcher && "\\p{N}" !in matcher) { "TrackMatcher.kt has changed: look at its patterns again" }
+    }
 }
 
 kotlin {

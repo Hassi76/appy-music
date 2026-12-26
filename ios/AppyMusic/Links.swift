@@ -107,7 +107,8 @@ enum PlaylistLink {
     }
 
     private static func json(_ address: String, _ headers: [String: String] = [:]) async throws -> Any? {
-        try? JSONSerialization.jsonObject(with: Data(try await get(address, headers).utf8))
+        let body = try await get(address, headers)
+        return try? JSONSerialization.jsonObject(with: Data(body.utf8))
     }
 
     private static func unfold(_ link: String) async throws -> String {
@@ -338,7 +339,9 @@ enum PlaylistLink {
         for wait in waits + [0] {
             do {
                 let hits = try await YouTubeMusic.search("\(track.title) \(track.artist)".trimmingCharacters(in: .whitespaces))
-                let id = SongMatcher().pick(title: track.title, artist: track.artist, seconds: Int32(track.seconds), hits: hits.map { Hit(id: $0.id, title: $0.title, artist: $0.artist, seconds: Int32($0.duration)) })
+                let matcher = SongMatcher()
+                let id = matcher.pick(title: track.title, artist: track.artist, seconds: Int32(track.seconds), hits: hits.map { Hit(id: $0.id, title: $0.title, artist: $0.artist, seconds: Int32($0.duration)) })
+                if let problem = matcher.problem { log.error("Matcher: \(problem, privacy: .public)"); return Looked(failed: true) }
                 return Looked(song: hits.first { $0.id == id })
             } catch {
                 try Task.checkCancellation()

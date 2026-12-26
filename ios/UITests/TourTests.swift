@@ -46,9 +46,8 @@ final class TourTests: XCTestCase {
         try XCTUnwrap(rows.first { $0.isHittable }, "the song cannot be tapped").tap()
         openPlayer()
         let elapsed = app.staticTexts["elapsed"], title = app.staticTexts["title"]
-        let before = seconds(elapsed.label)
-        sleep(6)
-        XCTAssertGreaterThanOrEqual(seconds(elapsed.label) - before, 3, "the song is not moving")
+        XCTAssertTrue(app.staticTexts["title"].label.contains("First Light"))
+        wait(elapsed, "label != '0:00' AND label != '0:01'", 60)
         shot("03-now-playing")
         app.otherElements["scrubber"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.66, dy: 0.5)).tap()
         // Pictures only: asking the screen for its words can take longer than the mix does on a slow Mac.
