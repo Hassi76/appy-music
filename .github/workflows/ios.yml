@@ -72,7 +72,7 @@ jobs:
           WHAT=build-for-testing; TO='generic/platform=iOS Simulator'; ARCH="arm64 x86_64"
           xcodebuild $WHAT -project AppyMusic.xcodeproj -scheme AppyMusic -configuration Release -destination "$TO" -derivedDataPath DerivedData \
             -skipPackagePluginValidation -skipMacroValidation ENABLE_TESTABILITY=YES ARCHS="$ARCH" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
-            || { grep -E 'error:|fatal|Undefined|ld: ' build.log | sort -u | cut -c1-400 | head -60; echo '--- the end of it'; grep -vE '^\s*(cd|export|/Applications|builtin)' build.log | tail -60 | cut -c1-400; exit 1; }
+            || { set +e; grep -E 'error:|fatal|Undefined|ld: ' build.log | sort -u | cut -c1-400 | head -60; echo '--- the end of it'; grep -vE '^\s*(cd|export|/Applications|builtin)' build.log | tail -60 | cut -c1-400; exit 1; }
           tail -2 build.log
       - run: tar -czf products.tgz -C DerivedData/Build Products
       - uses: actions/upload-artifact@v4
@@ -100,7 +100,7 @@ jobs:
           WHAT=build; TO='generic/platform=iOS'; ARCH=arm64
           xcodebuild $WHAT -project AppyMusic.xcodeproj -scheme AppyMusic -configuration Release -destination "$TO" -derivedDataPath DerivedData \
             -skipPackagePluginValidation -skipMacroValidation ENABLE_TESTABILITY=YES ARCHS="$ARCH" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
-            || { grep -E 'error:|fatal|Undefined|ld: ' build.log | sort -u | cut -c1-400 | head -60; echo '--- the end of it'; grep -vE '^\s*(cd|export|/Applications|builtin)' build.log | tail -60 | cut -c1-400; exit 1; }
+            || { set +e; grep -E 'error:|fatal|Undefined|ld: ' build.log | sort -u | cut -c1-400 | head -60; echo '--- the end of it'; grep -vE '^\s*(cd|export|/Applications|builtin)' build.log | tail -60 | cut -c1-400; exit 1; }
           tail -2 build.log
       - run: |
           mkdir -p Payload && cp -R DerivedData/Build/Products/Release-iphoneos/AppyMusic.app Payload/
