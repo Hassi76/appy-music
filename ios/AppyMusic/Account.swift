@@ -57,7 +57,7 @@ struct GoogleSession: Codable, Equatable {
 final class SignedPlayer: URLProtocol, @unchecked Sendable {
     static let on = OSAllocatedUnfairLock(initialState: 0)
     private static let line = URLSession(configuration: .ephemeral)
-    private var task: URLSessionDataTask?
+    private var asking: URLSessionDataTask?
 
     /// Runs `work` with the session attached.
     static func during<T>(_ work: () async throws -> T) async rethrows -> T {
@@ -88,15 +88,15 @@ final class SignedPlayer: URLProtocol, @unchecked Sendable {
             request.httpBody = body
         }
         GoogleSession.current.withLock { $0 }?.sign(&request, origin: "https://www.youtube.com")
-        task = SignedPlayer.line.dataTask(with: request) { [self] data, answer, error in
+        asking = SignedPlayer.line.dataTask(with: request) { [self] data, answer, error in
             if let error { client?.urlProtocol(self, didFailWithError: error); return }
             if let answer { client?.urlProtocol(self, didReceive: answer, cacheStoragePolicy: .notAllowed) }
             if let data { client?.urlProtocol(self, didLoad: data) }
             client?.urlProtocolDidFinishLoading(self)
         }
-        task?.resume()
+        asking?.resume()
     }
-    override func stopLoading() { task?.cancel() }
+    override func stopLoading() { asking?.cancel() }
 }
 
 /// Google's own sign-in page. The address stays in sight, because a password is about to be typed into it.
@@ -119,7 +119,8 @@ struct SignIn: View {
     }
 
     @MainActor @Observable final class Page: NSObject, WKNavigationDelegate {
-        var host = "", checking = false
+        var host = ""
+        var checking = false
         var found: GoogleSession?
         @ObservationIgnored let view: WKWebView = {
             let c = WKWebViewConfiguration()
