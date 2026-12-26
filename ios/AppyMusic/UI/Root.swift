@@ -66,6 +66,8 @@ struct Home: View {
     @Environment(Player.self) private var player
     @State private var adding = false
     @State private var customising = false
+    @Environment(Account.self) private var account
+    @State private var feed: [YouTubeMusic.Shelf] = []
 
     private static let live = ["Grateful Dead", "Jack Johnson", "Smashing Pumpkins", "Elliott Smith", "Warren Zevon", "My Morning Jacket", "Animal Collective", "Ryan Adams"]
 
@@ -79,6 +81,7 @@ struct Home: View {
                     if most.count > 2 { shelf("On Repeat", most) }
                     if !store.data.liked.isEmpty { shelf("Favourites", store.data.liked) }
                     if !library.songs.isEmpty { shelf("On This iPhone", library.songs) }
+                    ForEach(feed) { shelf in tiles(shelf) }
                     if store.settings.archive {
                         VStack(alignment: .leading, spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -98,12 +101,32 @@ struct Home: View {
                 }.padding(.vertical, 12)
             }
             .navigationTitle("Home")
+            .task(id: account.signedIn) { feed = account.signedIn ? (try? await YouTubeMusic.home()) ?? [] : [] }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("Add Music", systemImage: "plus") { adding = true } }
                 ToolbarItem(placement: .topBarTrailing) { Button("Customise", systemImage: "slider.horizontal.3") { customising = true } }
             }
             .modifier(Importing(on: $adding))
             .sheet(isPresented: $customising) { Customise() }
+        }
+    }
+
+    private func tiles(_ shelf: YouTubeMusic.Shelf) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(shelf.title).font(.title2.bold()).padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(shelf.tiles) { tile in
+                        let card = VStack(alignment: .leading, spacing: 3) {
+                            Cover(song: tile.face, corner: 12).frame(width: 150).padding(.bottom, 4)
+                            Text(tile.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                            Text(tile.subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        }.frame(width: 150, alignment: .leading)
+                        if let song = tile.song { Button { player.radio(song) } label: { card }.buttonStyle(.plain).contextMenu { SongMenu(song: song) } }
+                        else { NavigationLink { YouTubePage(tile: tile) } label: { card }.buttonStyle(.plain) }
+                    }
+                }.padding(.horizontal, 20)
+            }
         }
     }
 
@@ -217,6 +240,7 @@ struct SearchPage: View {
 extension Home { static func isLive(_ query: String) -> Bool { live.contains(query) } }
 
 struct LibraryPage: View {
+    @Environment(Account.self) private var account
     @Environment(Store.self) private var store
     @Environment(Library.self) private var library
     @Environment(Player.self) private var player
@@ -229,6 +253,7 @@ struct LibraryPage: View {
                     NavigationLink { SongList(title: "Favourites", songs: store.data.liked) } label: { Label("Favourites", systemImage: "star") }
                     NavigationLink { Albums() } label: { Label("Albums", systemImage: "square.stack") }
                     NavigationLink { SongList(title: "Recently Played", songs: store.data.recent) } label: { Label("Recently Played", systemImage: "clock") }
+                    if account.signedIn { NavigationLink { YouTubePlaylists() } label: { Label("YouTube Music", systemImage: "play.rectangle") } }
                 }
                 Section("Playlists") {
                     ForEach(store.data.playlists) { list in

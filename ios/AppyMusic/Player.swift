@@ -344,7 +344,7 @@ import SwiftUI
         let inOrder = !shuffled && !from.album.isEmpty && from.album == to.album && from.artist == to.artist && to.track == from.track + 1
         if !s.automix && inOrder { return nil }
         func info(_ song: Song, _ seconds: Double) -> SongInfo { SongInfo(id: song.id, title: song.title, artist: song.artist, album: song.album, seconds: seconds) }
-        return analyzer.engine.plan(from: analyzer.analysis(from), to: analyzer.analysis(to), current: info(from, length), next: info(to, to.duration),
+        return analyzer.engine.plan(from: analyzer.analysis(from), to: analyzer.analysis(to), current: info(from, length), next: info(to, to.duration > 0 ? to.duration : analyzer.analysis(to).duration),
                                     position: at, crossfade: s.crossfade < 0.5 ? 6 : s.crossfade, smart: s.automix, inOrder: inOrder, phraseBars: Int32(s.phraseBars))
     }
 

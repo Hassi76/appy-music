@@ -140,23 +140,33 @@ enum Subsonic {
 
 /// YouTube Music's own search and radio, and YouTubeKit for the sound.
 enum YouTubeMusic {
-    private static func ask(_ path: String, _ body: JSON) async throws -> JSON {
+    /// `mine` asks as the listener, and only then is their session sent.
+    private static func ask(_ path: String, _ body: JSON, mine: Bool = false) async throws -> JSON {
         var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/\(path)?prettyPrint=false")!)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
-        let client: JSON = ["clientName": "WEB_REMIX", "clientVersion": "1.20261201.01.00", "hl": "en", "gl": Locale.current.region?.identifier ?? "US"]
-        request.httpBody = try JSONSerialization.data(withJSONObject: body.merging(["context": ["client": client]]) { a, _ in a })
+        let session = mine ? GoogleSession.current.withLock { $0 } : nil
+        if mine, session == nil { throw Failure("Sign in to YouTube Music first") }
+        var client: JSON = ["clientName": "WEB_REMIX", "clientVersion": session?.clientVersion ?? "1.20261201.01.00", "hl": "en", "gl": Locale.current.region?.identifier ?? "US"]
+        var context: JSON = [:]
+        if let session {
+            session.sign(&request, origin: "https://music.youtube.com")
+            if let visitor = session.visitorData { client["visitorData"] = visitor }
+            if let id = session.pageId ?? session.dataSyncId?.components(separatedBy: "||").first, !id.isEmpty { context["user"] = ["onBehalfOfUser": id] }
+        }
+        context["client"] = client
+        request.httpBody = try JSONSerialization.data(withJSONObject: body.merging(["context": context]) { a, _ in a })
         return try await Web.json(request, "YouTube Music")
     }
 
     private static func runs(_ value: Any?) -> [String] { ((value as? JSON)?["runs"] as? [JSON])?.compactMap { $0["text"] as? String } ?? [] }
 
-    private static func song(_ id: String, _ title: String, _ about: [String], _ time: String?, _ thumbs: Any) -> Song? {
+    private static func song(_ id: String, _ title: String, _ about: [String], _ time: String?, _ thumbs: Any, strict: Bool = true) -> Song? {
         // "Artist", " & ", "Artist", " • ", "Album", " • ", "3:45"
         let parts = about.joined().components(separatedBy: " • ")
         let length = (time ?? parts.last ?? "").split(separator: ":").compactMap { Double($0) }.reduce(0) { $0 * 60 + $1 }
-        guard length >= 30, length <= 1200 else { return nil }
+        guard !strict || length >= 30 && length <= 1200 else { return nil }
         let art = pictures(thumbs).last
         return Song(id: "yt:" + id, title: title, artist: parts.first ?? "YouTube Music", album: parts.count > 2 ? parts[1] : "", duration: length,
                     art: art?.replacingOccurrences(of: #"=w\d+-h\d+"#, with: "=w800-h800", options: .regularExpression))
@@ -179,6 +189,65 @@ enum YouTubeMusic {
         }
     }
 
+    struct Shelf: Identifiable, Hashable {
+        struct Tile: Identifiable, Hashable { let id: String; let title, subtitle: String; let art: String?; let song: Song?; let browse: String?
+            /// Something for Cover to draw.
+            var face: Song { Song(id: "", title: title, artist: "", album: title, duration: 0, art: art) }
+        }
+        var id: String { title }
+        let title: String
+        let tiles: [Tile]
+    }
+
+    private static func tile(_ node: JSON) -> Shelf.Tile? {
+        let title = runs(node["title"]).joined(), about = runs(node["subtitle"])
+        guard !title.isEmpty else { return nil }
+        let go = node["navigationEndpoint"] as? JSON, art = pictures(node["thumbnailRenderer"] ?? [:]).last
+        if let id = (go?["watchEndpoint"] as? JSON)?["videoId"] as? String {
+            let who = about.joined().components(separatedBy: " • ").first { $0 != "Song" && $0 != "Video" } ?? ""
+            let song = Song(id: "yt:" + id, title: title, artist: who, album: "", duration: 0, art: art)
+            return .init(id: id, title: title, subtitle: who, art: art, song: song, browse: nil)
+        }
+        // Artist and podcast pages have no list of songs to open.
+        guard let id = (go?["browseEndpoint"] as? JSON)?["browseId"] as? String, id.hasPrefix("VL") || id.hasPrefix("MPRE") else { return nil }
+        return .init(id: id, title: title, subtitle: about.joined(), art: art, song: nil, browse: id)
+    }
+
+    /// The listener's own home feed.
+    static func home() async throws -> [Shelf] {
+        find("musicCarouselShelfRenderer", in: try await ask("browse", ["browseId": "FEmusic_home"], mine: true)).compactMap { shelf in
+            let title = find("title", in: shelf["header"] ?? [:]).first.map { runs($0).joined() } ?? ""
+            var seen = Set<String>()
+            let tiles = (shelf["contents"] as? [JSON] ?? []).compactMap { ($0["musicTwoRowItemRenderer"] as? JSON).flatMap(tile) }.filter { seen.insert($0.id).inserted }
+            return tiles.isEmpty || title.isEmpty ? nil : Shelf(title: title, tiles: tiles)
+        }
+    }
+
+    static func playlists() async throws -> [Shelf.Tile] {
+        let own = find("musicTwoRowItemRenderer", in: try await ask("browse", ["browseId": "FEmusic_liked_playlists"], mine: true)).compactMap(tile)
+        return [.init(id: "VLLM", title: "Liked Music", subtitle: "Songs you liked on YouTube Music", art: nil, song: nil, browse: "VLLM")] + own.filter { $0.id.hasPrefix("VL") && $0.id != "VLLM" }
+    }
+
+    /// Every song of a playlist or album, a page at a time.
+    static func songs(_ browse: String) async throws -> [Song] {
+        var page = try await ask("browse", ["browseId": browse], mine: true), out: [Song] = [], seen = Set<String>()
+        // An album's rows carry no cover of their own; the page's does for all of them.
+        let cover = pictures(page).last
+        for _ in 0..<40 {
+            for row in find("musicResponsiveListItemRenderer", in: page) {
+                guard let id = (row["playlistItemData"] as? JSON)?["videoId"] as? String, seen.insert(id).inserted else { continue }
+                let columns = (row["flexColumns"] as? [JSON] ?? []).map { runs(($0["musicResponsiveListItemFlexColumnRenderer"] as? JSON)?["text"]) }
+                let time = ((row["fixedColumns"] as? [JSON])?.first?["musicResponsiveListItemFixedColumnRenderer"] as? JSON).flatMap { runs($0["text"]).first }
+                guard let title = columns.first?.joined(), !title.isEmpty, var song = song(id, title, columns.count > 1 ? columns[1] : [], time, row["thumbnail"] ?? [:], strict: false) else { continue }
+                if song.art == nil { song.art = cover }
+                out.append(song)
+            }
+            guard let next = find("continuationItemRenderer", in: page).last, let token = (find("continuationCommand", in: next).first)?["token"] as? String else { break }
+            page = try await ask("browse", ["continuation": token], mine: true)
+        }
+        return out
+    }
+
     /// What YouTube Music would play after `song`.
     static func radio(_ song: Song) async throws -> [Song] {
         let answer = try await ask("next", ["videoId": song.rest, "playlistId": "RDAMVM" + song.rest])
@@ -190,7 +259,13 @@ enum YouTubeMusic {
 
     /// AAC, the kind an iPhone plays by itself.
     static func address(_ song: Song, light: Bool) async throws -> URL {
-        let streams = try await YouTube(videoID: song.rest, methods: [.local]).streams.filterAudioOnly().filter { $0.fileExtension == .m4a }
+        func ask() async throws -> [YouTubeKit.Stream] { try await YouTube(videoID: song.rest, methods: [.local]).streams.filterAudioOnly().filter { $0.fileExtension == .m4a } }
+        var streams: [YouTubeKit.Stream] = []
+        do { streams = try await ask() } catch {
+            // YouTube turns some networks away unless somebody is signed in. The session is only used when it has to be.
+            guard GoogleSession.current.withLock({ $0 != nil }) else { throw Failure("YouTube would not play this without a sign-in. Sign in with Google under Customise, then try again.") }
+            do { streams = try await SignedPlayer.during(ask) } catch { throw Failure("YouTube refused this song, even signed in. Trying again later often helps.") }
+        }
         guard let stream = light ? streams.lowestAudioBitrateStream() : streams.highestAudioBitrateStream() else { throw Failure("YouTube has no sound for this song") }
         try await stream.waitUntilAvailable()
         return stream.url

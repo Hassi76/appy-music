@@ -118,7 +118,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [AppyTests, AppyUITests/TourTests/testMix, AppyUITests/TourTests/testWeb, AppyUITests/TourTests/testCustomise]
+        suite: [AppyTests, AppyUITests/TourTests/testMix, AppyUITests/TourTests/testWeb, AppyUITests/TourTests/testCustomise, AppyUITests/TourTests/testSignIn]
         # The Intel ones decide. Apple silicon is quicker and closer to a phone, but often none is free.
         mac: [macos-26-intel, macos-26]
     env:

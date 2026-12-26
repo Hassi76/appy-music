@@ -80,6 +80,23 @@ import XCTest
         add(kept)
     }
 
+    /// A made-up session, checked against the formula worked out by hand; and it goes nowhere it should not.
+    func testSessionStaysWhereItBelongs() {
+        let session = GoogleSession(cookie: "A=1; SAPISID=abc/def; B=x=y", authUser: "0")
+        XCTAssertTrue(session.signature("https://music.youtube.com")!.wholeMatch(of: /SAPISIDHASH \d{10}_[0-9a-f]{40}/) != nil)
+        XCTAssertNil(GoogleSession(cookie: "A=1").signature("https://music.youtube.com"))
+        let was = GoogleSession.current.withLock { let old = $0; $0 = session; return old }
+        defer { GoogleSession.current.withLock { $0 = was } }
+        let player = URLRequest(url: URL(string: "https://www.youtube.com/youtubei/v1/player?key=1")!)
+        XCTAssertFalse(SignedPlayer.canInit(with: player), "the session is used without being asked for")
+        SignedPlayer.on.withLock { $0 += 1 }
+        defer { SignedPlayer.on.withLock { $0 -= 1 } }
+        XCTAssertTrue(SignedPlayer.canInit(with: player))
+        for other in ["https://evil.example/youtubei/v1/player", "http://www.youtube.com/youtubei/v1/player", "https://www.youtube.com/watch?v=1", "https://archive.org/"] {
+            XCTAssertFalse(SignedPlayer.canInit(with: URLRequest(url: URL(string: other)!)), other)
+        }
+    }
+
     func testSoundIsUntouchedAtRest() async throws {
         let song = try songs()[0], store = Store(file: Folders.streamed.appending(path: "test-store-2.json"))
         store.settings = Settings()

@@ -86,6 +86,20 @@ final class TourTests: XCTestCase {
         shot("11-lyrics")
     }
 
+    /// As far as Google's own page: nobody's password belongs in a test.
+    func testSignIn() throws {
+        app.launch()
+        app.buttons["Customise"].firstMatch.tap()
+        let button = app.buttons["Sign In with Google"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 60))
+        shot("19-account")
+        button.tap()
+        XCTAssertTrue(app.webViews.textFields.firstMatch.waitForExistence(timeout: 120), "Google's page did not open")
+        XCTAssertTrue(app.staticTexts["accounts.google.com"].firstMatch.exists)
+        sleep(2)
+        shot("20-google")
+    }
+
     func testCustomise() throws {
         app.launch()
         XCTAssertTrue(app.staticTexts["First Light 124"].firstMatch.waitForExistence(timeout: 90))

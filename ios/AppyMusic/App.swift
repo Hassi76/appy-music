@@ -8,7 +8,7 @@ import SwiftUI
     var body: some Scene {
         WindowGroup {
             Root()
-                .environment(app.store).environment(app.library).environment(app.player).environment(app.fetcher).environment(app.analyzer)
+                .environment(app.store).environment(app.library).environment(app.player).environment(app.fetcher).environment(app.analyzer).environment(app.account)
                 .tint(app.store.settings.tint)
                 .preferredColorScheme([nil, .light, .dark][app.store.settings.theme])
                 .task { await app.begin() }
@@ -24,7 +24,7 @@ import SwiftUI
     static let shared = AppModel()
     let store = Store(), library = Library(), analyzer = Analyzer()
     let fetcher: Fetcher, player: Player
-    let lyrics = LyricsFinder()
+    let lyrics = LyricsFinder(), account = Account()
 
     private init() {
         fetcher = Fetcher(store: store)
