@@ -26,6 +26,8 @@ sealed interface Route {
     data object LooksPage : Route
     data object AccountsPage : Route
     data object SpotifyPage : Route
+    /** Imports the playlist behind a link; [shared] is what another app sent. */
+    data class LinkPage(val shared: String = "") : Route
     data object YouTubePlaylists : Route
     data class YouTubeList(val id: String, val title: String) : Route
     data object SoundPage : Route
@@ -63,18 +65,23 @@ class Nav(startTab: Int = 0) {
         sheet = null
         if (route == this.route) return
         forward = true
+        folded = false
         stacks[tab] = stack + route
     }
 
     fun back(): Boolean {
         if (stack.size < 2) return false
         forward = false
+        folded = false
         stacks[tab] = stack.dropLast(1)
         return true
     }
 
-    fun select(next: Tab) { tab = next }
-    fun toRoot() { forward = false; stacks[tab] = listOf(Route.Root(tab)) }
+    /** The bar has folded down to one button beside the song, as a page is read. */
+    var folded by mutableStateOf(false)
+
+    fun select(next: Tab) { tab = next; folded = false }
+    fun toRoot() { folded = false; forward = false; stacks[tab] = listOf(Route.Root(tab)) }
 }
 
 fun play(songs: List<Song>, start: Int = 0, shuffle: Boolean = false) = HaloApp.get().player.play(songs, start, shuffle)

@@ -1,5 +1,8 @@
 package com.halo.music.ui
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.Bitmap
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedContent
@@ -189,7 +192,7 @@ private fun Backdrop(song: Song, data: PageData) = when (data.user.settings.back
     else -> FluidArtwork(song, data.now.playing && data.user.settings.backdrop == 0 && data.user.settings.movingBackdrop, Modifier.fillMaxSize())
 }
 
-/** The cover, blown up, blurred and slowly turning: the room the player sits in. */
+/** The cover, blown up and slowly turning: the room the player sits in. It was blurred once, when it was made. */
 @Composable
 private fun FluidArtwork(song: Song, moving: Boolean, modifier: Modifier) {
     val colors by rememberCoverColors(song)
@@ -197,27 +200,22 @@ private fun FluidArtwork(song: Song, moving: Boolean, modifier: Modifier) {
     LaunchedEffect(moving) {
         if (!moving) return@LaunchedEffect
         var last = androidx.compose.runtime.withFrameNanos { it }
-        while (true) androidx.compose.runtime.withFrameNanos { turn += (it - last) / 1e9f * 5f; last = it }
+        // Thirty steps a second are plenty for something this soft and slow.
+        while (true) androidx.compose.runtime.withFrameNanos { if (it - last > 30_000_000) { turn += ((it - last) / 1e9f).coerceAtMost(0.1f) * 5f; last = it } }
     }
-    BoxWithConstraints(modifier.background(colors.base).clipToBounds()) {
-        // Blurred at an eighth of the size and scaled up, so the blur costs next to nothing.
-        val shrink = 8f
-        Crossfade(song, Modifier.size(maxWidth / shrink, maxHeight / shrink).graphicsLayer {
-            transformOrigin = TransformOrigin(0f, 0f); scaleX = shrink; scaleY = shrink
-        }, tween(900)) { shown ->
-            val cover by rememberCover(shown, Artwork.THUMB)
-            Box(Modifier.fillMaxSize().blur(9.dp, BlurredEdgeTreatment.Rectangle)) {
-                cover?.let { image ->
-                    listOf(Triple(-0.25f, -0.3f, 1f), Triple(0.35f, 0.05f, -1.4f), Triple(-0.15f, 0.4f, 0.8f)).forEach { (x, y, speed) ->
-                        Image(image, null, Modifier.fillMaxSize().graphicsLayer {
-                            translationX = size.width * x; translationY = size.height * y
-                            rotationZ = turn * speed; scaleX = 1.9f; scaleY = 1.2f
-                        }, contentScale = ContentScale.Crop)
-                    }
-                }
-            }
+    val art = HaloApp.get().artwork
+    val soft by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, song.albumId) { art.softOf(song)?.let { value = it.asImageBitmap() } }
+    Box(modifier.background(colors.base).clipToBounds()) {
+        Crossfade(soft, Modifier.fillMaxSize(), tween(900), label = "backdrop") { image ->
+            if (image != null) Box(Modifier.fillMaxSize().drawBehind {
+                val side = (maxOf(size.width, size.height) * 1.7f).roundToInt()
+                val at = androidx.compose.ui.unit.IntOffset(((size.width - side) / 2).roundToInt(), ((size.height - side) / 2).roundToInt())
+                val whole = androidx.compose.ui.unit.IntSize(side, side)
+                rotate(turn) { drawImage(image, dstOffset = at, dstSize = whole) }
+                rotate(120f - turn * 1.4f) { drawImage(image, dstOffset = at, dstSize = whole, alpha = 0.5f) }
+            })
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.Black.copy(alpha = 0.42f)))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.26f), Color.Black.copy(alpha = 0.44f)))))
     }
 }
 
@@ -226,51 +224,95 @@ private fun ArtPane(song: Song, data: PageData, mix: MixView?, backdrop: Backdro
     val settings = data.user.settings
     val app = HaloApp.get()
     val playing = data.now.playing
-    val scale by animateFloatAsState(if (playing) 1f else 0.8f, spring(0.62f, 220f))
+    val calm = LocalCalm.current
+    // Settles without a wobble: a big picture that bounces looks nervous.
+    val scale by animateFloatAsState(if (playing) 1f else 0.82f, if (calm) tween(0) else spring(0.86f, 190f))
+    val lift by animateFloatAsState(if (playing) 1f else 0.35f, tween(420))
     val scope = rememberCoroutineScope()
     val slide = remember { Animatable(0f) }
+    // The song [slide] was moved for. Once another one is playing the offset no longer counts, in that same frame.
+    var slidFor by remember { mutableStateOf(song.id) }
+    val offset = { if (slidFor == song.id) slide.value else 0f }
+    val sliding by remember(song.id) { androidx.compose.runtime.derivedStateOf { slidFor == song.id && abs(slide.value) > 0.5f } }
+    var swiped by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(song.id) { slide.snapTo(0f); slidFor = song.id; delay(600); swiped = null }
     // One clock for the record's turn and the beat.
     var turn by remember { mutableFloatStateOf(0f) }
     var pulse by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(song, playing, settings.coverShape, settings.beatPulse) {
-        pulse = 0f
-        if (!playing || settings.coverShape == 0 && !settings.beatPulse) return@LaunchedEffect
+        if (!playing || settings.coverShape == 0 && !settings.beatPulse) {
+            // Breathes out instead of dropping.
+            androidx.compose.animation.core.animate(pulse, 0f, animationSpec = tween(260)) { v, _ -> pulse = v }
+            return@LaunchedEffect
+        }
         val analysis = app.analyzer.analysisFor(song)
         var last = androidx.compose.runtime.withFrameNanos { it }
         while (true) androidx.compose.runtime.withFrameNanos {
             if (settings.coverShape == 1) turn = (turn + (it - last) / 1e9f * 22f) % 360f
+            val step = ((it - last) / 1e9f).coerceIn(0f, 0.05f)
             last = it
-            if (settings.beatPulse && analysis.isUsable) BeatPhase.at(analysis, app.player.positionMs / 1000.0)?.let { (since, _) -> pulse = exp(-since * 7).toFloat() }
+            if (settings.beatPulse && analysis.isUsable) BeatPhase.at(analysis, app.player.positionMs / 1000.0)?.let { (since, beat) ->
+                // Swells over the first tenth of a second and falls away after, and follows that rather than jumping to it.
+                val rise = (since / 0.1).coerceIn(0.0, 1.0)
+                val target = (rise * rise * (3 - 2 * rise) * exp(-(since - 0.1).coerceAtLeast(0.0) * 3.2 / beat.coerceIn(0.35, 1.0))).toFloat()
+                pulse += (target - pulse) * (1f - exp(-step * 16f))
+            }
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp)) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
             detectHorizontalDragGestures(onDragEnd = {
                 val x = slide.value
+                val now = app.player.now.value
+                val way = if (x < 0) -1 else 1
+                val beside = now.queue.getOrNull(now.index - way)?.song
                 scope.launch {
-                    if (abs(x) > size.width * 0.22f) {
-                        val way = if (x < 0) -1f else 1f
-                        slide.animateTo(way * size.width * 1.2f, tween(130))
-                        if (way < 0) app.player.next() else app.player.previous()
-                        slide.snapTo(-way * size.width * 0.9f)
+                    if (abs(x) > size.width * 0.18f && beside != null) {
+                        // The next cover is already drawn beside this one, so it simply arrives.
+                        slide.animateTo(way * (size.width + COVER_GAP.toPx()), spring(1f, 420f))
+                        swiped = beside.id
+                        now.queue.getOrNull(now.index - way)?.let { app.player.show(it.uid) }
+                        delay(700)
                     }
-                    slide.animateTo(0f, spring(0.72f, 320f))
+                    slide.animateTo(0f, spring(0.9f, 300f))
                 }
-            }, onDragCancel = { scope.launch { slide.animateTo(0f) } }) { change, by ->
+            }, onDragCancel = { scope.launch { slide.animateTo(0f, spring(0.9f, 300f)) } }) { change, by ->
                 change.consume()
-                scope.launch { slide.snapTo(slide.value + by) }
+                val now = app.player.now.value
+                // Nothing on that side: it gives a little, like the end of a list.
+                val end = now.queue.getOrNull(now.index - (if (slide.value + by < 0) -1 else 1)) == null
+                scope.launch { slide.snapTo(slide.value + if (end) by * 0.28f else by) }
             }
         }, Alignment.Center) {
             val side = minOf(maxWidth, maxHeight - 20.dp)
             val record = settings.coverShape == 1
             val shape = if (record) androidx.compose.foundation.shape.CircleShape else RoundedRectangle(settings.coverCorner.dp)
+            val corner = if (record) 0.dp else settings.coverCorner.dp
+            val span = constraints.maxWidth + with(androidx.compose.ui.platform.LocalDensity.current) { COVER_GAP.toPx() }
+            // The covers on either side, only while there is a finger bringing them in.
+            if (!canvas && sliding) listOf(-1, 1).forEach { by ->
+                data.now.queue.getOrNull(data.now.index + by)?.song?.let { near ->
+                    Box(Modifier.size(side).graphicsLayer {
+                        translationX = offset() + by * span
+                        val s = scale * (1f - 0.08f * (abs(translationX) / span).coerceIn(0f, 1f))
+                        scaleX = s; scaleY = s
+                    }.clip(shape)) { Cover(near, Artwork.FULL, Modifier.fillMaxSize(), corner, border = false) }
+                }
+            }
             if (!canvas) Box(Modifier.size(side).graphicsLayer {
-                translationX = slide.value
-                val s = scale * (1f + 0.018f * pulse)
+                translationX = offset()
+                val s = scale * (1f + 0.02f * pulse) * (1f - 0.08f * (abs(offset()) / span).coerceIn(0f, 1f))
                 scaleX = s; scaleY = s
-                rotationZ = if (record) turn else slide.value / size.width * 7f
-            }.shadow(26.dp, shape).clip(shape)) {
-                Cover(song, Artwork.FULL, Modifier.fillMaxSize(), if (record) 0.dp else settings.coverCorner.dp, border = false)
+                rotationZ = if (record) turn else 0f
+                shadowElevation = 26.dp.toPx() * lift
+                this.shape = shape
+                clip = true
+            }) {
+                // A swipe has already shown the new cover; any other change melts one into the next.
+                AnimatedContent(song, Modifier.fillMaxSize(), transitionSpec = {
+                    if (calm || swiped == targetState.id || initialState.albumId == targetState.albumId) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                    else (fadeIn(tween(420)) + scaleIn(tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing), 1.08f)) togetherWith fadeOut(tween(420, 60))
+                }, label = "cover") { shown -> Cover(shown, Artwork.FULL, Modifier.fillMaxSize(), corner, border = false) }
                 if (mix != null) MixCover(mix, settings.mixCover)
                 if (record) Box(Modifier.align(Alignment.Center).size(side * 0.17f).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF111113)), Alignment.Center) {
                     Box(Modifier.size(side * 0.04f).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White.copy(alpha = 0.7f)))
@@ -292,6 +334,9 @@ private fun ArtPane(song: Song, data: PageData, mix: MixView?, backdrop: Backdro
         }
     }
 }
+
+/** The space between two covers while one follows the other. */
+private val COVER_GAP = 28.dp
 
 @Composable
 private fun SongButtons(song: Song, data: PageData, backdrop: Backdrop) {
@@ -418,7 +463,7 @@ private fun Scrubber(song: Song, mix: MixView?) {
         val analysis = remember(song, measured) { app.analyzer.analysisFor(song) }
         val loading by player.loading.collectAsState()
         val status = when {
-            loading -> "Loading from YouTube Music"
+            loading -> if (com.halo.music.online.Sources.isSource(song.remoteId)) "Loading in full quality" else "Loading from YouTube Music"
             mix != null -> "Mixing into ${mix.to.title}"
             busy == song.key -> "Listening for the beat"
             analysis.isUsable -> listOf("${analysis.bpm.toInt()} BPM", analysis.key.takeIf { analysis.keyConfidence >= 0.25 }.orEmpty()).filter { it.isNotEmpty() }.joinToString("  ·  ")

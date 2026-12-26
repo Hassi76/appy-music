@@ -194,6 +194,9 @@ class HaloPlayer(
         goTo(target)
     }
 
+    /** Goes straight to one place in the queue, as a swipe to its cover asks. */
+    fun show(uid: Long) { _now.value.queue.indexOfFirst { it.uid == uid }.takeIf { it >= 0 }?.let(::goTo) }
+
     fun previous() {
         val state = _now.value
         if (active.exo.currentPosition > 3_000 || state.index == 0) scrubTo(0) else goTo(state.index - 1)

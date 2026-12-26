@@ -4,7 +4,7 @@ import { desktop } from '@/desktop';
 import { ReleaseNotes } from './ReleaseNotes';
 
 /** Shown when the release notes carry no image of their own. */
-const FALLBACK_BANNER = 'https://raw.githubusercontent.com/Hassi76/appy-music/main/docs/banner.png';
+const FALLBACK_BANNER = 'https://raw.githubusercontent.com/Velqoradevs/appy-music/main/docs/banner.png';
 
 /** Every image a body embeds: a Markdown image or an HTML `<img>`. */
 const IMAGES = /!\[[^\]]*\]\([^)]*\)|<img\b[^>]*>/gi;

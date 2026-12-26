@@ -5,7 +5,8 @@ import { startConnect } from '@/connect/session';
 import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
 import { startLivePresence } from '@/playback/livePresence';
-import { Outlet, useNavigate } from 'react-router';
+import { Outlet, useLocation, useNavigate } from 'react-router';
+import { startEasing, useEasing, worksLocally } from '@/state/easing';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
 import { useExtension } from '@/extension/useExtension';
@@ -47,6 +48,14 @@ function FullScreenHost() {
 export function AppShell() {
   const navigate = useNavigate();
   useKeyboardShortcuts();
+  // Effects: the setting, and Auto's look at how the frames are doing.
+  useEffect(() => startEasing(), []);
+  // Local Music Only: anything that needs the internet leads to the downloads instead.
+  const { pathname } = useLocation();
+  const localOnly = useEasing((s) => s.localOnly);
+  useEffect(() => {
+    if (localOnly && !worksLocally(pathname)) void navigate('/downloads', { replace: true });
+  }, [localOnly, pathname, navigate]);
   useDiscordPresence();
   // Listen Together: pick a party back up after a reload, and keep the player in step with it.
   useEffect(() => {

@@ -55,8 +55,11 @@ import kotlinx.coroutines.delay
 @Composable
 fun Modifier.appear(index: Int): Modifier {
     if (LocalCalm.current) return this
+    // Once is enough: a card that scrolls away and comes back is simply there.
+    var seen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (seen) return this
     val at = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { delay(45L * index.coerceAtMost(7)); at.animateTo(1f, spring(0.78f, 260f)) }
+    LaunchedEffect(Unit) { delay(45L * index.coerceAtMost(7)); at.animateTo(1f, spring(0.78f, 260f)); seen = true }
     return graphicsLayer {
         alpha = at.value.coerceIn(0f, 1f)
         translationY = (1 - at.value) * 34.dp.toPx()
@@ -104,7 +107,7 @@ private fun edit(change: (Settings) -> Settings) = HaloApp.get().store.settings(
 
 @Composable
 fun LooksPage(data: PageData) {
-    val s = data.user.settings
+    val s = data.chosen
     val context = LocalContext.current
     var icon by remember { mutableStateOf(AppIcon.current(context)) }
     InnerPage("Customise", data) {
@@ -142,10 +145,18 @@ fun LooksPage(data: PageData) {
                     Toggle("Keep Screen On", "While the player is open.", s.keepAwake) { v -> edit { it.copy(keepAwake = v) } }
                     Knob("Lyrics Size", s.lyricSize, 0.6f..1.5f) { v -> edit { it.copy(lyricSize = v) } }
                 }
+                Group("AUTO OPTIMISE") {
+                    val level by HaloApp.get().performance.level.collectAsState()
+                    Toggle("Auto Optimise", "Watches for dropped frames and lightens other effects until scrolling is smooth. The liquid glass stays; only the slowest phones move it to a quicker version. Your choices below are kept.", s.autoOptimise) { v -> edit { it.copy(autoOptimise = v) } }
+                    if (s.autoOptimise) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Label("Right Now")
+                        Label(com.halo.music.Performance.NAMES[level], Type.Callout, palette.dim)
+                    }
+                }
                 Group("HEAVY EFFECTS") {
                     Toggle("All Effects", "Everything below at once. Off is the lightest the app gets, for slower phones.", s.allEffects) { v -> edit { it.withEffects(v) } }
                     Toggle("Liquid Glass", "Off, bars, buttons and menus are solid.", s.glassMode != 2) { v -> edit { it.withGlass(v) } }
-                    if (s.glassMode != 2) Choice("Glass Detail", listOf(0 to "Full", 1 to "Light"), s.glassMode) { v -> edit { it.copy(glassMode = v) } }
+                    if (s.glassMode != 2) Choice("Glass Detail", listOf(0 to "Full", 3 to "Optimised", 1 to "Light"), s.glassMode) { v -> edit { it.copy(glassMode = v) } }
                     Toggle("Soft Edges", "Pages blur as they slide under the title, the tab bar and menus.", s.blurEdges) { v -> edit { it.copy(blurEdges = v) } }
                     Toggle("Animations", "Pages slide and cards rise into place.", !s.reduceMotion) { v -> edit { it.copy(reduceMotion = !v) } }
                     Toggle("Moving Background", "The colours behind the player drift.", s.movingBackdrop) { v -> edit { it.copy(movingBackdrop = v) } }
@@ -181,7 +192,7 @@ fun LooksPage(data: PageData) {
                     }
                 }
                 Group("LAYOUT") {
-                    Choice("Tab Bar", listOf(0 to "Glass", 1 to "Normal", 3 to "Pill", 2 to "Frosted"), s.dock) { v -> edit { it.copy(dock = v) } }
+                    Choice("Tab Bar", listOf(0 to "Glass", 4 to "Original", 1 to "Normal", 3 to "Pill", 2 to "Frosted"), s.dock) { v -> edit { it.copy(dock = v) } }
                     Choice("Open On", Tab.entries.map { it.ordinal to it.name.lowercase().replaceFirstChar(Char::uppercase) }, s.startTab) { v -> edit { it.copy(startTab = v) } }
                     Choice("Album Grid", listOf(2 to "2 across", 3 to "3 across"), s.gridColumns) { v -> edit { it.copy(gridColumns = v) } }
                     Toggle("Tab Names", "Shows names under the tab bar icons.", s.tabLabels) { v -> edit { it.copy(tabLabels = v) } }
@@ -209,7 +220,7 @@ private val EqPresets = listOf("Flat" to listOf(0f, 0f, 0f, 0f, 0f), "Bass" to l
 
 @Composable
 fun SoundPage(data: PageData) {
-    val s = data.user.settings
+    val s = data.chosen
     InnerPage("Sound", data) {
         item {
             Column(Modifier.padding(horizontal = 16.dp)) {

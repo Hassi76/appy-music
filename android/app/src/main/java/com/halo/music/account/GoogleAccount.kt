@@ -14,10 +14,13 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -31,10 +34,12 @@ data class GoogleSession(
 )
 
 /** One tile of a feed: a song to play, or a playlist or album to open. */
+@Serializable
 class FeedItem(val title: String, val subtitle: String, val thumb: String?, val song: Song?, val browseId: String?)
+@Serializable
 class Shelf(val title: String, val items: List<FeedItem>)
 
-/** The listener's own YouTube Music: home feed, playlists and likes. */
+/** YouTube Music's pages: anybody's while nobody is signed in, and the listener's own feed, playlists and likes once they are. */
 class GoogleAccount(private val secure: SecureStore, private val youtube: YouTubeMusic) {
     private val json = Json { ignoreUnknownKeys = true }
     private val _session = MutableStateFlow(secure.get("google")?.let { runCatching { json.decodeFromString<GoogleSession>(it) }.getOrNull() })
@@ -51,9 +56,31 @@ class GoogleAccount(private val secure: SecureStore, private val youtube: YouTub
         _session.value = null
     }
 
-    suspend fun home(): List<Shelf> = withContext(Dispatchers.IO) { shelves(browse("FEmusic_home")) }
+    /** The home page, with the shelves that only come as it is scrolled. */
+    suspend fun home(): List<Shelf> = withContext(Dispatchers.IO) {
+        var page = browse("FEmusic_home")
+        val found = ArrayList(shelves(page))
+        repeat(4) {
+            val next = sectionsAfter(page) ?: return@withContext found
+            page = runCatching { post("browse") { put("continuation", next) } }.getOrNull() ?: return@withContext found
+            found += shelves(page)
+        }
+        found
+    }
+
+    /** New albums, what is trending and new videos. */
+    suspend fun explore(): List<Shelf> = withContext(Dispatchers.IO) { shelves(browse("FEmusic_explore")) }
+
+    private fun sectionsAfter(page: JsonObject): String? {
+        var token: String? = null
+        walk(page) { name, node -> if (name == "nextContinuationData") token = node["continuation"].string() ?: token }
+        return token
+    }
+
+    private fun signedIn() { if (_session.value == null) throw IOException("Sign in to YT Music first") }
 
     suspend fun playlists(): List<FeedItem> = withContext(Dispatchers.IO) {
+        signedIn()
         val items = ArrayList<FeedItem>()
         walk(browse("FEmusic_liked_playlists")) { name, node -> if (name == "musicTwoRowItemRenderer") tile(node)?.takeIf { it.browseId?.startsWith("VL") == true }?.let(items::add) }
         listOf(FeedItem("Liked Music", "Songs you liked on YouTube Music", null, null, "VLLM")) + items.filter { it.browseId != "VLLM" }
@@ -74,8 +101,30 @@ class GoogleAccount(private val secure: SecureStore, private val youtube: YouTub
     }
 
     suspend fun like(videoId: String, liked: Boolean) = withContext(Dispatchers.IO) {
+        signedIn()
         post(if (liked) "like/like" else "like/removelike") { putJsonObject("target") { put("videoId", videoId) } }
         Unit
+    }
+
+    /** Makes a private playlist of [videos] in the account, and gives back its id. */
+    suspend fun createPlaylist(title: String, videos: List<String>): String = withContext(Dispatchers.IO) {
+        signedIn()
+        val answer = post("playlist/create") {
+            put("title", title.filter { it != '<' && it != '>' }.take(150).ifBlank { "Appy Music" })
+            put("description", "")
+            put("privacyStatus", "PRIVATE")
+            putJsonArray("videoIds") { videos.take(BATCH).forEach { add(it) } }
+        }
+        val id = (answer["playlistId"] ?: first(answer, "playlistId")).string() ?: throw IOException("YouTube Music did not make the playlist")
+        videos.drop(BATCH).chunked(BATCH).forEach { some ->
+            val edit = post("browse/edit_playlist") {
+                put("playlistId", id.removePrefix("VL"))
+                putJsonArray("actions") { some.forEach { video -> addJsonObject { put("action", "ACTION_ADD_VIDEO"); put("addedVideoId", video) } } }
+            }
+            // It refuses with a cheerful 200, so the words count as well.
+            edit["status"].string()?.let { if (it != "STATUS_SUCCEEDED") throw IOException("YouTube Music stopped adding songs part of the way") }
+        }
+        id
     }
 
     // ---- Requests ----
@@ -83,12 +132,13 @@ class GoogleAccount(private val secure: SecureStore, private val youtube: YouTub
     private fun browse(id: String) = post("browse") { put("browseId", id) }
 
     private fun post(path: String, body: JsonObjectBuilder.() -> Unit): JsonObject {
-        val s = _session.value ?: throw IOException("Not signed in")
-        val version = s.clientVersion ?: "1.20250101.01.00"
+        val s = _session.value
+        val version = s?.clientVersion ?: "1.20250101.01.00"
+        val visitorId = s?.visitorData ?: visitor
         val payload = buildJsonObject {
             putJsonObject("context") {
-                putJsonObject("client") { put("clientName", "WEB_REMIX"); put("clientVersion", version); put("hl", "en"); s.visitorData?.let { put("visitorData", it) } }
-                putJsonObject("user") { (s.pageId ?: s.dataSyncId?.substringBefore("||"))?.let { put("onBehalfOfUser", it) } }
+                putJsonObject("client") { put("clientName", "WEB_REMIX"); put("clientVersion", version); put("hl", "en"); put("gl", java.util.Locale.getDefault().country.takeIf { it.length == 2 } ?: "US"); visitorId?.let { put("visitorData", it) } }
+                if (s != null) putJsonObject("user") { (s.pageId ?: s.dataSyncId?.substringBefore("||"))?.let { put("onBehalfOfUser", it) } }
             }
             body()
         }
@@ -98,17 +148,22 @@ class GoogleAccount(private val secure: SecureStore, private val youtube: YouTub
         c.connectTimeout = 12_000
         c.readTimeout = 20_000
         mapOf(
-            "Content-Type" to "application/json", "Origin" to ORIGIN, "X-Origin" to ORIGIN, "Referer" to "$ORIGIN/", "Cookie" to s.cookie,
-            "Authorization" to signature(s.cookie), "X-Goog-AuthUser" to s.authUser, "X-YouTube-Client-Name" to "67", "X-YouTube-Client-Version" to version,
+            "Content-Type" to "application/json", "Origin" to ORIGIN, "X-Origin" to ORIGIN, "Referer" to "$ORIGIN/", "X-YouTube-Client-Name" to "67", "X-YouTube-Client-Version" to version,
             "User-Agent" to YouTubeMusic.USER_AGENT,
         ).forEach(c::setRequestProperty)
-        s.pageId?.let { c.setRequestProperty("X-Goog-PageId", it) }
-        s.visitorData?.let { c.setRequestProperty("X-Goog-Visitor-Id", it) }
+        if (s != null) mapOf("Cookie" to s.cookie, "Authorization" to signature(s.cookie), "X-Goog-AuthUser" to s.authUser).forEach(c::setRequestProperty)
+        s?.pageId?.let { c.setRequestProperty("X-Goog-PageId", it) }
+        visitorId?.let { c.setRequestProperty("X-Goog-Visitor-Id", it) }
         c.outputStream.use { it.write(payload.toString().encodeToByteArray()) }
-        if (c.responseCode == 401 || c.responseCode == 403) throw IOException("YouTube Music asked you to sign in again")
+        if (c.responseCode == 401 || c.responseCode == 403) throw IOException(if (s != null) "YouTube Music asked you to sign in again" else "YouTube Music is busy. Try again in a minute.")
         if (c.responseCode != 200) throw IOException("YouTube Music answered ${c.responseCode}")
-        return json.parseToJsonElement(c.inputStream.use { it.readBytes().decodeToString() }).jsonObject
+        return json.parseToJsonElement(c.inputStream.use { it.readBytes().decodeToString() }).jsonObject.also {
+            // A visitor keeps the name it was given, so one page carries on from the last.
+            if (s == null) visitor = (it["responseContext"] as? JsonObject)?.get("visitorData").string() ?: visitor
+        }
     }
+
+    @Volatile private var visitor: String? = null
 
     /** Google's own scheme for its web pages: a dated hash of one cookie, so the cookie proves itself. */
     private fun signature(cookie: String): String {
@@ -183,5 +238,5 @@ class GoogleAccount(private val secure: SecureStore, private val youtube: YouTub
         return youtube.online(video, title, columns.getOrNull(1).orEmpty().split(" • ").first(), ms, node["thumbnail"]?.let(::biggest) ?: cover)
     }
 
-    private companion object { const val ORIGIN = "https://music.youtube.com" }
+    private companion object { const val ORIGIN = "https://music.youtube.com"; const val BATCH = 100 }
 }

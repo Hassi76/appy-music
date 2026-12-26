@@ -24,6 +24,9 @@ import {
  */
 contextBridge.exposeInMainWorld('bitchordDesktop', {
   platform: process.platform,
+  links: {
+    read: (text: string) => ipcRenderer.invoke('appy-links:read', text),
+  },
   deviceHeading: () => ipcRenderer.invoke('bitchord-desktop:device-heading'),
   settings: {
     get: () => ipcRenderer.invoke('bitchord-desktop:settings'),

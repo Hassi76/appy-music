@@ -29,7 +29,7 @@ fun ConnectionPage(data: PageData) {
     val app = HaloApp.get()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val s = data.user.settings
+    val s = data.chosen
     fun report(done: String, work: () -> Unit) { scope.launch {
         val result = withContext(Dispatchers.IO) { runCatching(work) }
         Toast.makeText(context, if (result.isSuccess) done else result.exceptionOrNull()?.message ?: "That did not work", Toast.LENGTH_LONG).show()

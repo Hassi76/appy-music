@@ -50,7 +50,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun GlassPage(data: PageData) {
-    val look = data.user.settings.glass
+    val look = data.chosen.glass
     fun set(change: (GlassLook) -> GlassLook) = HaloApp.get().store.settings { it.copy(glass = change(it.glass)) }
     InnerPage("Liquid Glass", data) {
         item("preview") { Preview(data) }

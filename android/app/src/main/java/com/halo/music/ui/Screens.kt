@@ -83,14 +83,15 @@ import kotlin.random.Random
 /** Room under every page for the mini player and the tab bar. */
 val DockSpace = 176.dp
 
-class PageData(val catalog: Catalog, val user: UserData, val now: NowPlaying, val nav: Nav)
+/** [chosen] is what the listener set; [user]'s settings are that, less what Auto Optimise is leaving out. */
+class PageData(val catalog: Catalog, val user: UserData, val now: NowPlaying, val nav: Nav, val chosen: com.halo.music.library.Settings)
 
 @Composable
 private fun topInset() = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
 /** A root page: the big title scrolls with the list, and one glass button floats over it. */
 @Composable
-private fun RootPage(title: String, data: PageData, content: LazyListScope.() -> Unit) {
+internal fun RootPage(title: String, data: PageData, corner: ImageVector = Icons.More, content: LazyListScope.() -> Unit) {
     val backdrop = rememberLayerBackdrop()
     val page = palette.page
     val list = rememberLazyListState()
@@ -104,7 +105,7 @@ private fun RootPage(title: String, data: PageData, content: LazyListScope.() ->
             content()
         }
         if (scrolled) TopBlur(backdrop, page, 26.dp)
-        RoundGlass(Icons.More, "Settings", backdrop, Modifier.align(Alignment.TopEnd).padding(top = topInset() + 16.dp, end = 20.dp)) {
+        RoundGlass(corner, "Settings", backdrop, Modifier.align(Alignment.TopEnd).padding(top = topInset() + 16.dp, end = 20.dp)) {
             data.nav.open(Route.SettingsPage)
         }
     }
@@ -121,7 +122,7 @@ private fun TopBlur(backdrop: Backdrop, page: Color, below: androidx.compose.ui.
 fun RoundGlass(icon: ImageVector, label: String, backdrop: Backdrop, modifier: Modifier = Modifier, active: Boolean = false, onClick: () -> Unit) {
     val p = palette
     GlassButton(label, backdrop, onClick, modifier.size(42.dp), tint = if (active) p.text.copy(alpha = 0.86f) else null) {
-        Glyph(icon, 20.dp, if (active) p.page else p.text)
+        SwapGlyph(icon, 20.dp, if (active) p.page else p.text)
     }
 }
 
@@ -173,7 +174,7 @@ private fun LazyListScope.songRows(songs: List<Song>, data: PageData, playlist: 
 }
 
 @Composable
-private fun AlbumShelf(albums: List<Album>, data: PageData) {
+internal fun AlbumShelf(albums: List<Album>, data: PageData) {
     LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         itemsIndexed(albums, key = { _, it -> it.id }) { index, album ->
             CoverCard(album.songs.first(), album.title, album.artist, Modifier.appear(index).width(158.dp)) { data.nav.open(Route.AlbumPage(album.id)) }
@@ -183,109 +184,24 @@ private fun AlbumShelf(albums: List<Album>, data: PageData) {
 
 // ---- Home ------------------------------------------------------------------
 
-/** A made-up playlist: what it is called, why it exists, and what is in it. */
-private class Pick(val title: String, val reason: String, val songs: List<Song>)
-
-private fun picks(catalog: Catalog, user: UserData): List<Pick> = buildList {
-    // Seeded by the day, so a mix holds still until tomorrow.
-    val day = System.currentTimeMillis() / 86_400_000
-    fun List<Song>.today(salt: Int) = shuffled(Random(day * 31 + salt)).take(50)
-    val favourites = catalog.songs.filter { it.id in user.favourites }
-    if (favourites.size >= 3) add(Pick("Favourites Mix", "Made for You", favourites.today(1)))
-    val heavy = user.plays.entries.sortedByDescending { it.value }.mapNotNull { catalog.byId[it.key] }.take(40)
-    if (heavy.size >= 4) add(Pick("Heavy Rotation", "What you play most", heavy))
-    catalog.genres.entries.sortedByDescending { it.value.size }.take(4).forEachIndexed { i, (genre, songs) ->
-        if (songs.size >= 3) add(Pick("$genre Mix", "From your library", songs.today(10 + i)))
-    }
-    val unheard = catalog.songs.filter { it.id !in user.plays }
-    if (unheard.size >= 5) add(Pick("Discovery Mix", "Not played yet", unheard.today(2)))
-    if (isEmpty()) add(Pick("Everything Mix", "Your whole library", catalog.songs.today(3)))
-}
-
 @Composable
-fun HomePage(data: PageData) {
-    val catalog = data.catalog
-    val picks = remember(catalog, data.user.favourites, data.user.history.firstOrNull()) { picks(catalog, data.user) }
-    val recentAlbums = remember(catalog, data.user.history) {
-        data.user.history.mapNotNull { catalog.byId[it]?.albumId }.distinct().mapNotNull(catalog.albumById::get).take(12)
-    }
-    val topArtists = remember(catalog, data.user.plays) {
-        catalog.artists.sortedByDescending { a -> a.songs.sumOf { (data.user.plays[it.id] ?: 0) * 10 } + a.songs.size }.take(10)
-    }
-    RootPage("Home", data) {
-        if (catalog.songs.isEmpty()) { item { EmptyLibrary(catalog.loaded) }; item("feed") { HomeFeed(data) }; return@RootPage }
-        item("picks") {
-            Column {
-                SectionTitle("Top Picks for You")
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    itemsIndexed(picks, key = { _, it -> it.title }) { index, it -> Box(Modifier.appear(index)) { PickCard(it) } }
-                }
-            }
-        }
-        if (recentAlbums.isNotEmpty()) item("recent") {
-            Column {
-                SectionTitle("Recently Played", { data.nav.open(Route.SongsPage(SongKind.RECENT)) })
-                AlbumShelf(recentAlbums, data)
-            }
-        }
-        item("artists") {
-            Column {
-                SectionTitle("Artists You Have", { data.nav.open(Route.Artists) })
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(topArtists, key = { it.name }) { artist ->
-                        CoverCard(artist.songs.first(), artist.name, "", Modifier.width(118.dp), round = true) { data.nav.open(Route.ArtistPage(artist.name)) }
-                    }
-                }
-            }
-        }
-        item("feed") { HomeFeed(data) }
-        topArtists.filter { it.albums.size > 1 }.take(2).forEach { artist ->
-            item("more-${artist.name}") {
-                Column {
-                    SectionTitle("More from ${artist.name}", { data.nav.open(Route.ArtistPage(artist.name)) })
-                    AlbumShelf(artist.albums, data)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PickCard(pick: Pick) {
-    val lead = pick.songs.first()
-    val colors by rememberCoverColors(lead)
-    Column(Modifier.width(244.dp)) {
-        Label(pick.reason, Type.Callout, palette.dim, Modifier.padding(bottom = 7.dp))
-        Column(Modifier.clip(RoundedRectangle(16.dp)).background(colors.base).press { play(pick.songs) }) {
-            Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                // Four covers when there are four albums to show, one big one otherwise.
-                val covers = remember(pick) { pick.songs.distinctBy { it.albumId }.take(4) }
-                if (covers.size == 4) Column {
-                    covers.chunked(2).forEach { pair ->
-                        Row(Modifier.weight(1f)) { pair.forEach { Cover(it, Artwork.CARD, Modifier.weight(1f).fillMaxSize(), 0.dp, false) } }
-                    }
-                } else Cover(lead, Artwork.CARD, Modifier.fillMaxSize(), 0.dp, false)
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to colors.base)))
-            }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Label(pick.title, Type.Headline, Color.White)
-                Label(pick.songs.map { it.artist }.distinct().take(3).joinToString(", "), Type.Callout, Color.White.copy(alpha = 0.7f), lines = 2, align = TextAlign.Center)
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyLibrary(loaded: Boolean) {
+internal fun EmptyLibrary(loaded: Boolean, data: PageData) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 44.dp, vertical = 110.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (!loaded) { PlayingBars(true, palette.dim, Modifier.size(34.dp, 26.dp)); return }
         Glyph(Icons.Note, 52.dp, palette.dim)
         Spacer(Modifier.height(18.dp))
         Label("No music on this phone yet", Type.Title, align = TextAlign.Center, lines = 2)
         Spacer(Modifier.height(8.dp))
-        Label("Copy songs into the Music or Download folder. They show up here on their own.", Type.Body, palette.dim, lines = 4, align = TextAlign.Center)
-        Spacer(Modifier.height(22.dp))
-        Pill("Scan Again", null) { HaloApp.get().library.refresh() }
+        val home = androidx.compose.ui.platform.LocalContext.current as? com.halo.music.MainActivity
+        if (home?.allowed == false) {
+            Label("Let Appy Music see your audio files to play them here.", Type.Body, palette.dim, lines = 4, align = TextAlign.Center)
+            Spacer(Modifier.height(22.dp))
+            Pill("Allow", null) { home.requestAccess() }
+        } else {
+            Label("Copy songs into the Music or Download folder. They show up here on their own.", Type.Body, palette.dim, lines = 4, align = TextAlign.Center)
+            Spacer(Modifier.height(22.dp))
+            Pill("Scan Again", null) { HaloApp.get().library.refresh() }
+        }
     }
 }
 
@@ -306,8 +222,31 @@ fun Pill(text: String, icon: ImageVector?, modifier: Modifier = Modifier, color:
 fun NewPage(data: PageData) {
     val albums = remember(data.catalog) { data.catalog.albums.sortedByDescending { it.addedAt } }
     val latest = remember(data.catalog) { data.catalog.songs.sortedByDescending { it.addedAt }.take(24) }
+    val online = data.user.settings.online
+    val feed by HaloApp.get().newFeed.state.collectAsState()
+    val session by HaloApp.get().google.session.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(online, session) { if (online) HaloApp.get().newFeed.refresh() }
     RootPage("New", data) {
-        if (data.catalog.songs.isEmpty()) { item { EmptyLibrary(data.catalog.loaded) }; return@RootPage }
+        if (online) {
+            val first = feed.shelves.firstOrNull { it.items.first().song == null }
+            if (first == null && feed.busy) { item("waiting") { Skeleton() }; return@RootPage }
+            if (first != null) item("released") {
+                val fresh = first.items.take(10)
+                HorizontalPager(rememberPagerState { fresh.size }, contentPadding = PaddingValues(start = 20.dp, end = 44.dp), pageSpacing = 12.dp) { page ->
+                    val it = fresh[page]
+                    Column(Modifier.press { openItem(it, data) }) {
+                        Label("NEW RELEASE", Type.Overline, palette.dim)
+                        Label(it.title, Type.Title)
+                        Label(it.subtitle, Type.Title, palette.dim)
+                        Spacer(Modifier.height(8.dp))
+                        Cover(it.picture(), Artwork.FULL, Modifier.fillMaxWidth().aspectRatio(1.1f), 12.dp)
+                    }
+                }
+            }
+            feedShelves(feed.shelves.map { if (it === first) com.halo.music.account.Shelf("More New Music", it.items.drop(10)) else it }.filter { it.items.isNotEmpty() }, feed, data) { HaloApp.get().newFeed.refresh(now = true) }
+            if (data.catalog.songs.isEmpty()) return@RootPage
+            item("phone") { SectionTitle("New on This Phone", { data.nav.open(Route.SongsPage(SongKind.ADDED)) }) }
+        } else if (data.catalog.songs.isEmpty()) { item { EmptyLibrary(data.catalog.loaded, data) }; return@RootPage }
         item("hero") {
             val hero = albums.take(8)
             val pager = rememberPagerState { hero.size }
@@ -352,7 +291,7 @@ fun NewPage(data: PageData) {
 
 // ---- Radio -----------------------------------------------------------------
 
-private class Station(val title: String, val about: String, val songs: List<Song>)
+private class Station(val title: String, val about: String, val songs: List<Song>, val start: () -> Unit = { play(songs, shuffle = true) })
 
 /** Endless shuffles built from what is on the phone; Automix runs them together. */
 @Composable
@@ -360,8 +299,17 @@ fun RadioPage(data: PageData) {
     val analyzer = HaloApp.get().analyzer
     val measured by analyzer.version.collectAsState()
     val catalog = data.catalog
-    val stations = remember(catalog, measured / 8) {
+    val online = data.user.settings.online
+    val feed by HaloApp.get().homeFeed.state.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(online) { if (online) HaloApp.get().homeFeed.refresh() }
+    val stations = remember(catalog, measured / 8, online, feed, data.user.history.firstOrNull()) {
         buildList {
+            // One tap starts a song, and YouTube Music keeps going with others like it.
+            if (online) {
+                val played = data.user.history.mapNotNull { catalog.byId[it] }.distinctBy { it.artist }.take(8).map { "Because you played it" to it }
+                val fresh = feed.shelves.flatMap { shelf -> shelf.items.mapNotNull { it.song }.map { shelf.title to it } }.distinctBy { it.second.artist }.take(14)
+                (played + fresh).distinctBy { it.second.artist.substringBefore(',').trim().lowercase() }.forEach { (why, song) -> add(Station("${song.artist.substringBefore(',')} Station", why, listOf(song)) { HaloApp.get().player.radio(song) }) }
+            }
             if (catalog.songs.isNotEmpty()) add(Station("Your Station", "Everything you have, mixed", catalog.songs))
             // Tempo is only known for measured songs, so these grow as Automix works through the library.
             val tempo = catalog.songs.mapNotNull { s -> analyzer.analysisFor(s).takeIf { it.isUsable }?.let { s to it.bpm } }
@@ -376,12 +324,12 @@ fun RadioPage(data: PageData) {
         }
     }
     RootPage("Radio", data) {
-        if (catalog.songs.isEmpty()) { item { EmptyLibrary(catalog.loaded) }; return@RootPage }
+        if (stations.isEmpty()) { item { if (online && feed.busy) Skeleton(short = true) else EmptyLibrary(catalog.loaded, data) }; return@RootPage }
         stations.firstOrNull()?.let { first ->
             item("yours") {
                 val colors by rememberCoverColors(data.now.song ?: first.songs.first())
                 Column(
-                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().press { play(first.songs, shuffle = true) }
+                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().press { first.start() }
                         .clip(RoundedRectangle(18.dp)).background(Brush.linearGradient(listOf(colors.vivid, colors.base))).padding(20.dp),
                 ) {
                     Glyph(Icons.Radio, 34.dp, Color.White)
@@ -392,8 +340,8 @@ fun RadioPage(data: PageData) {
             }
         }
         item("heading") { SectionTitle("Stations") }
-        items(stations.drop(1), key = { it.title }) { station ->
-            Row(Modifier.fillMaxWidth().press { play(station.songs, shuffle = true) }.padding(horizontal = 20.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp)) {
+        itemsIndexed(stations.drop(1), key = { i, it -> "$i ${it.title}" }) { _, station ->
+            Row(Modifier.fillMaxWidth().press { station.start() }.padding(horizontal = 20.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp)) {
                 Cover(station.songs.first(), Artwork.THUMB, Modifier.size(64.dp), 10.dp)
                 Column(Modifier.weight(1f)) {
                     Label(station.title, Type.Headline)
@@ -456,13 +404,13 @@ fun LibraryPage(data: PageData) {
                 Category(Icons.Person, "Artists") { nav.open(Route.Artists) }
                 Category(Icons.Album, "Albums") { nav.open(Route.Albums) }
                 Category(Icons.Note, "Songs") { nav.open(Route.SongsPage(SongKind.ALL)) }
-                if (data.user.settings.online) Category(Icons.Play, "YouTube Music") { nav.open(Route.SongsPage(SongKind.ONLINE)) }
-                if (data.user.settings.online && HaloApp.get().google.session.collectAsState().value != null) Category(Icons.Playlist, "YouTube Playlists") { nav.open(Route.YouTubePlaylists) }
+                if (data.user.settings.online) Category(Icons.Play, "From YT Music") { nav.open(Route.SongsPage(SongKind.ONLINE)) }
+                if (data.user.settings.online && HaloApp.get().google.session.collectAsState().value != null) Category(Icons.Playlist, "YT Music Playlists") { nav.open(Route.YouTubePlaylists) }
                 Category(Icons.StarFill, "Favourites") { nav.open(Route.SongsPage(SongKind.FAVOURITES)) }
                 if (data.catalog.genres.isNotEmpty()) Category(Icons.Genre, "Genres") { nav.open(Route.Genres) }
             }
         }
-        if (recent.isEmpty()) item { EmptyLibrary(data.catalog.loaded) }
+        if (recent.isEmpty()) item { EmptyLibrary(data.catalog.loaded, data) }
         else {
             item("added") { SectionTitle("Recently Added") }
             albumGrid(recent, data)
@@ -508,6 +456,15 @@ fun PlaylistsPage(data: PageData) = InnerPage("Playlists", data, actions = { Rou
         Row(Modifier.fillMaxWidth().press { data.nav.sheet = Sheet.NamePlaylist(emptyList()) }.padding(horizontal = 20.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(72.dp).clip(RoundedRectangle(10.dp)).background(palette.field), Alignment.Center) { Glyph(Icons.Plus, 26.dp, palette.accent) }
             Label("New Playlist", Type.Body, palette.accent)
+        }
+    }
+    item("link") {
+        Row(Modifier.fillMaxWidth().press { data.nav.open(Route.LinkPage()) }.padding(horizontal = 20.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(72.dp).clip(RoundedRectangle(10.dp)).background(palette.field), Alignment.Center) { Glyph(Icons.Playlist, 26.dp, palette.accent) }
+            Column(Modifier.weight(1f)) {
+                Label("Import From a Link", Type.Body, palette.accent)
+                Label("Spotify, Apple, Amazon, YouTube and more", Type.Callout, palette.dim)
+            }
         }
     }
     items(data.user.playlists, key = { it.id }) { list ->
@@ -694,26 +651,35 @@ fun SearchPage(data: PageData) {
         catalog.genres.entries.sortedByDescending { it.value.size }.map { (name, list) -> Triple(name, list, Route.GenrePage(name) as Route) }
             .ifEmpty { catalog.artists.sortedByDescending { it.songs.size }.take(20).map { Triple(it.name, it.songs, Route.ArtistPage(it.name)) } }
     }
-    // 0 the phone's own songs, 1 YouTube Music, 2 the listener's sources.
-    var where by rememberSaveable { mutableStateOf(0) }
-    val own = data.user.settings.everySource.any { it.on }
-    val online = where == 1 && data.user.settings.online || where == 2 && own
+    // 0 the phone's own songs, 1 YouTube Music, 2 the listener's sources, 3 JioSaavn's catalogue.
+    val any = data.user.settings.online
+    var where by rememberSaveable { mutableStateOf(if (any) 1 else 0) }
+    val own = any && data.user.settings.everySource.any { it.on }
+    val jio = any && data.user.settings.jioSaavn
+    val online = where == 1 && any || where == 2 && own || where == 3 && jio
+    var named by remember { mutableStateOf(emptyList<com.halo.music.online.LinkedTrack>()) }
+    var charts by remember { mutableStateOf(emptyList<com.halo.music.online.JioSaavn.Chart>()) }
+    var starting by remember { mutableStateOf<com.halo.music.online.LinkedTrack?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(where, jio) { if (where == 3 && jio && charts.isEmpty()) runCatching { com.halo.music.online.JioSaavn.charts() }.onSuccess { charts = it } }
     var found by remember { mutableStateOf(emptyList<Song>()) }
     var status by remember { mutableStateOf("") }
     androidx.compose.runtime.LaunchedEffect(q, where, online) {
         found = emptyList()
-        status = if (where == 2) "Free FLAC recordings from the Internet Archive, and anything in your Music Sources." else "Search millions of songs. They are saved on your phone as they play, so Automix works on them too."
+        named = emptyList()
+        status = if (where == 3) "Search JioSaavn's catalogue. Songs play from YouTube Music, or in lossless when one of your sources has them." else if (where == 2) "Free FLAC recordings from the Internet Archive, and anything in your Music Sources." else "Search millions of songs. They are saved on your phone as they play, so Automix works on them too."
         if (!online || q.length < 2) return@LaunchedEffect
         kotlinx.coroutines.delay(450)
         status = "Searching…"
         try {
-            found = if (where == 2) HaloApp.get().sources.search(q) else HaloApp.get().youtube.search(q)
-            if (found.isEmpty()) status = "Nothing found."
+            if (where == 3) named = com.halo.music.online.JioSaavn.search(q) else found = if (where == 2) HaloApp.get().sources.search(q) else HaloApp.get().youtube.search(q)
+            if (found.isEmpty() && named.isEmpty()) status = "Nothing found."
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             android.util.Log.w("Search", "YouTube Music search failed", e)
-            status = if (where == 2) "Lossless did not answer: ${e.message}" else "Couldn't reach YouTube Music. Check your connection."
+            status = if (where == 3) "JioSaavn did not answer. Check your connection." else if (where == 2) "Lossless did not answer: ${e.message}" else "Couldn't reach YouTube Music. Check your connection."
         }
     }
     RootPage("Search", data) {
@@ -729,11 +695,34 @@ fun SearchPage(data: PageData) {
                 if (query.isNotEmpty()) Box(Modifier.size(28.dp).clickable(null, null) { query = "" }, Alignment.Center) { Glyph(Icons.Close, 14.dp, palette.dim) }
             }
         }
-        if (data.user.settings.online || own) item("where") {
-            GlassChoice(listOfNotNull(0 to "My Music", (1 to "YouTube Music").takeIf { data.user.settings.online }, (2 to "Lossless").takeIf { own }), if (online) where else 0, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), 40.dp) { where = it }
+        if (any) item("where") {
+            GlassChoice(listOfNotNull(1 to "YT Music", 0 to "My Music", (2 to "Lossless").takeIf { own }, (3 to "JioSaavn").takeIf { jio }), if (online) where else 0, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), 40.dp) { where = it }
         }
         if (online) {
             when {
+                where == 3 && named.isNotEmpty() -> itemsIndexed(named, key = { i, _ -> "js-$i" }) { _, track ->
+                    val song = remember(track) { HaloApp.get().youtube.online("js-${track.title}-${track.artist}", track.title, track.artist, track.durationMs, track.thumb) }
+                    Row(Modifier.fillMaxWidth().press {
+                        if (starting == null) scope.launch {
+                            focus.clearFocus()
+                            starting = track
+                            val said = try { if (HaloApp.get().playNamed(track)) null else "YouTube Music does not have this song" } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { com.halo.music.online.PlaylistLink.said(e) }
+                            starting = null
+                            if (said != null) android.widget.Toast.makeText(context, said, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }.padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
+                        Cover(song, Artwork.THUMB, Modifier.size(48.dp), 7.dp)
+                        Column(Modifier.weight(1f)) { Label(track.title); Label(track.artist, Type.Callout, palette.dim) }
+                        if (starting === track) PlayingBars(true, palette.accent, Modifier.size(20.dp, 16.dp))
+                    }
+                }
+                where == 3 && q.isEmpty() && charts.isNotEmpty() -> itemsIndexed(charts, key = { i, c -> "$i ${c.link}" }) { i, chart ->
+                    Row(Modifier.appear(i).fillMaxWidth().press { data.nav.open(Route.LinkPage(chart.link)) }.padding(horizontal = 20.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp)) {
+                        Cover(remember(chart) { HaloApp.get().youtube.online("jc-${chart.link}", chart.title, "", 0, chart.thumb) }, Artwork.THUMB, Modifier.size(64.dp), 10.dp)
+                        Column(Modifier.weight(1f)) { Label(chart.title); Label(chart.about, Type.Callout, palette.dim) }
+                        Glyph(Icons.Chevron, 14.dp, palette.dim)
+                    }
+                }
                 found.isNotEmpty() -> itemsIndexed(found, key = { i, s -> "yt-$i-${s.id}" }) { _, song ->
                     // One tap starts the song and a station of songs like it.
                     SongRow(song, { HaloApp.get().player.radio(song) }, { data.nav.sheet = Sheet.SongMenu(song) }, current = data.now.song?.id == song.id, playing = data.now.playing)
@@ -784,7 +773,7 @@ private fun SearchTile(name: String, song: Song, color: Color, modifier: Modifie
 fun SettingsPage(data: PageData) {
     val store = HaloApp.get().store
     val analyzer = HaloApp.get().analyzer
-    val s = data.user.settings
+    val s = data.chosen
     val version by analyzer.version.collectAsState()
     val busy by analyzer.busyWith.collectAsState()
     val measured = remember(version, data.catalog) { data.catalog.songs.count(analyzer::isMeasured) }
@@ -815,6 +804,11 @@ fun SettingsPage(data: PageData) {
                     Toggle("Use Liquid Glass", "Off, every bar, button and menu is solid, which is easier on slower phones.", s.glassMode != 2) { on ->
                         store.settings { it.withGlass(on) }
                     }
+                    if (s.glassMode != 2) {
+                        Toggle("Smooth Glass", "The same liquid glass, moving to a quicker version only when a phone cannot keep up. Off, it is always the original, whatever it costs.", !s.keepGlass) { on -> store.settings { it.copy(keepGlass = !on, glassMode = if (on) it.glassMode else 0) } }
+                        if (s.dock == 0 || s.dock == 4) Toggle("Glass on Tap and Slide", "The tab bar's bubble turns into a lens when you tap a tab or slide along the bar.", s.tabLens) { on -> store.settings { it.copy(tabLens = on) } }
+                    }
+                    Toggle("Auto Optimise", "Lightens other effects by itself while frames are being dropped, so scrolling stays smooth. The glass stays.", s.autoOptimise) { on -> store.settings { it.copy(autoOptimise = on) } }
                     Row(Modifier.fillMaxWidth().clickable(null, null) { data.nav.open(Route.GlassPage) }.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(14.dp)) {
                         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                             Label("Glass Look")
@@ -824,8 +818,8 @@ fun SettingsPage(data: PageData) {
                         Glyph(Icons.Chevron, 14.dp, palette.dim)
                     }
                 }
-                Group("ONLINE") {
-                    Toggle("Online Features", "YouTube Music, and lyrics from the sources in Customise, which are sent the title, artist and length. Off, the app contacts nothing.", s.online) { v -> store.settings { it.copy(online = v) } }
+                Group("MUSIC") {
+                    Toggle("Local Music Only", "Plays just the songs on this phone, and the app contacts nothing. Off, YouTube Music fills Home, New, Radio and Search, and lyrics sources are sent the title, artist and length.", s.localOnly) { v -> store.settings { it.copy(online = !v) } }
                     Toggle("Automatic Canvas", "Looping videos from a community list, for the songs it covers.", s.onlineCanvas) { v -> store.settings { it.copy(onlineCanvas = v) } }
                 }
                 Group("DATA AND STORAGE") {
@@ -850,6 +844,13 @@ fun SettingsPage(data: PageData) {
                         Label(kept, Type.Callout, palette.dim)
                     }
                 }
+                Group("UPDATES") {
+                    val updates = HaloApp.get().updates
+                    val update by updates.state.collectAsState()
+                    Toggle("Tell Me About Updates", "Asks Appy Music's page on GitHub twice a day at most whether there is a newer version. Not while Local Music Only is on.", s.updateCheck) { v -> store.settings { it.copy(updateCheck = v) } }
+                    Action(when (update) { com.halo.music.online.Updates.State.Looking -> "Looking…"; com.halo.music.online.Updates.State.Latest -> "You Have the Newest Version"; else -> "Check for Updates Now" }) { updates.check() }
+                }
+                UpdateCard(Modifier.padding(top = 12.dp), asked = true)
                 Group("ABOUT") {
                     Line("Appy Music ${com.halo.music.BuildConfig.VERSION_NAME}", "Your files, playlists and history stay on this phone. YouTube Music access is unofficial and may stop working when YouTube changes something.")
                 }

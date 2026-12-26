@@ -14,8 +14,10 @@ android {
         applicationId = "com.appy.music"
         minSdk = 29
         targetSdk = 36
-        versionCode = 15
-        versionName = "1.0.0"
+        // The three properties are for trying an update out against a test server; a release leaves them alone.
+        versionCode = (findProperty("appyCode") as String?)?.toInt() ?: 17
+        versionName = findProperty("appyName") as String? ?: "1.1.0"
+        buildConfigField("String", "UPDATES", "\"${findProperty("appyUpdates") ?: "https://api.github.com/repos/Velqoradevs/appy-music/releases?per_page=15"}\"")
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
     }
 
@@ -79,6 +81,8 @@ dependencies {
     implementation("org.jetbrains.compose.ui:ui:1.12.0")
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.core:core-ktx:1.17.0")
+    // Hands Android the list of code to compile ahead, which it otherwise only gets from the Play Store.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
 
     val media3 = "1.11.2"

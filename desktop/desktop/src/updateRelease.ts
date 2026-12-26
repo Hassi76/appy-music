@@ -4,11 +4,11 @@
  * of its installers this machine takes. updates.ts does the fetching,
  * downloading and installing.
  *
- * Releases come from this repository only (Hassi76/appy-music): the
+ * Releases come from this repository only (Velqoradevs/appy-music): the
  * same release carries the Android app, whose file no pattern below matches.
  */
 
-export const UPDATE_REPO = 'Hassi76/appy-music';
+export const UPDATE_REPO = 'Velqoradevs/appy-music';
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`;
 export const RELEASES_PAGE = `https://github.com/${UPDATE_REPO}/releases/latest`;
 

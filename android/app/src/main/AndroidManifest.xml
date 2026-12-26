@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- YouTube Music, online lyrics and Canvas. All of it can be switched off in Settings. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To offer an update that was downloaded in the app. Android still asks the listener every time. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
@@ -30,6 +32,12 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustNothing">
+            <!-- A playlist link shared from Spotify, YouTube and others. -->
+            <intent-filter android:label="Import to Appy Music">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <!-- Spotify's login page comes back here. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -42,6 +50,11 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_player" />
         </receiver>
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/updates" />
+        </provider>
+        <activity android:name=".account.SpotifyLoginActivity" android:exported="false" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
         <activity android:name=".account.LoginActivity" android:exported="false" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
 
@@ -56,6 +69,22 @@
 
         <activity-alias android:name="com.halo.music.IconOilcalm" android:targetActivity=".MainActivity" android:exported="true"
             android:enabled="false" android:icon="@mipmap/icon_oilcalm" android:label="Appy Music">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_MUSIC" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.halo.music.IconOilsmall" android:targetActivity=".MainActivity" android:exported="true"
+            android:enabled="false" android:icon="@mipmap/icon_oilsmall" android:label="Appy Music">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_MUSIC" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.halo.music.IconOilcalmsmall" android:targetActivity=".MainActivity" android:exported="true"
+            android:enabled="false" android:icon="@mipmap/icon_oilcalmsmall" android:label="Appy Music">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

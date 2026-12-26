@@ -31,7 +31,7 @@ const release = (extra: Record<string, unknown> = {}) => ({
 
 describe('updateRelease', () => {
   it('reads releases from the Appy Music repository only', () => {
-    expect(LATEST_RELEASE_API).toBe('https://api.github.com/repos/Hassi76/appy-music/releases/latest');
+    expect(LATEST_RELEASE_API).toBe('https://api.github.com/repos/Velqoradevs/appy-music/releases/latest');
   });
 
   it('compares versions numerically, padding missing parts', () => {

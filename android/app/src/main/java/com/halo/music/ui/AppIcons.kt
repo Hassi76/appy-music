@@ -9,6 +9,9 @@ import com.halo.music.R
 enum class AppIcon(val title: String, val background: Int, val foreground: Int) {
     OIL("Oil Lens", R.drawable.icon_oil_bg, R.drawable.icon_oil_fg),
     OILCALM("Still Oil", R.drawable.icon_oilcalm_bg, R.drawable.icon_oilcalm_fg),
+    /** The two above, a little smaller, for launchers with round icons. */
+    OILSMALL("Oil Small", R.drawable.icon_oil_bg, R.drawable.icon_oilsmall_fg),
+    OILCALMSMALL("Still Small", R.drawable.icon_oilcalm_bg, R.drawable.icon_oilcalmsmall_fg),
     CLASSIC("Inverted", R.drawable.icon_classic_bg, R.drawable.icon_classic_fg),
     RED("Red", R.drawable.icon_red_bg, R.drawable.icon_red_fg),
     MIDNIGHT("Midnight", R.drawable.icon_midnight_bg, R.drawable.icon_midnight_fg),

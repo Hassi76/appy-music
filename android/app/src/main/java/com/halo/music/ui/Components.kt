@@ -1,6 +1,11 @@
 package com.halo.music.ui
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -28,6 +33,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +77,28 @@ fun Label(
 @Composable
 fun Glyph(icon: ImageVector, size: Dp = 22.dp, color: Color = palette.text, modifier: Modifier = Modifier) =
     Image(icon, contentDescription = null, modifier.size(size), colorFilter = ColorFilter.tint(color))
+
+/** An icon that turns into another by shrinking away as the new one springs up. */
+@Composable
+fun SwapGlyph(icon: ImageVector, size: Dp, color: Color = palette.text) {
+    if (LocalCalm.current) return Glyph(icon, size, color)
+    androidx.compose.animation.AnimatedContent(icon, transitionSpec = {
+        (scaleIn(spring(0.55f, 480f), 0.4f) + fadeIn(tween(110))) togetherWith (scaleOut(tween(120), 0.4f) + fadeOut(tween(90)))
+    }, label = "swap") { Glyph(it, size, color) }
+}
+
+/** An icon that hops when it becomes the chosen one. */
+@Composable
+fun HopGlyph(icon: ImageVector, on: Boolean, size: Dp, color: Color) {
+    val hop = remember { androidx.compose.animation.core.Animatable(1f) }
+    val calm = LocalCalm.current
+    var was by remember { androidx.compose.runtime.mutableStateOf(on) }
+    androidx.compose.runtime.LaunchedEffect(on) {
+        if (on && !was && !calm) { hop.animateTo(0.82f, tween(70)); hop.animateTo(1f, spring(0.42f, 420f)) }
+        was = on
+    }
+    Glyph(icon, size, color, Modifier.graphicsLayer { scaleX = hop.value; scaleY = hop.value; translationY = (hop.value - 1f) * -14.dp.toPx() })
+}
 
 /** Presses down a little, like everything that opens something. */
 @Composable
@@ -199,7 +227,7 @@ fun CoverCard(
 ) {
     Column(modifier.press(onLong, onClick), horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start) {
         Cover(song, Artwork.CARD, Modifier.fillMaxWidth().aspectRatio(1f).then(if (round) Modifier.clip(CircleShape) else Modifier),
-            corner = if (round) 0.dp else 10.dp, border = !round)
+            corner = if (round) 0.dp else 12.dp, border = !round)
         Spacer(Modifier.height(7.dp))
         Label(title, Type.Callout)
         if (subtitle.isNotEmpty()) Label(subtitle, Type.Callout, palette.dim)

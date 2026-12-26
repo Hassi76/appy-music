@@ -14,6 +14,7 @@ import { queryClient } from '@/lib/queryClient';
 import { useLyricsSettings } from '@/lyrics/settings';
 import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
+import { useEasing, type Effects } from '@/state/easing';
 import { useUi, type FullScreenTheme, type ThemePreference } from '@/state/ui';
 
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
@@ -21,6 +22,12 @@ const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => (
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'dark', label: 'Dark' },
   { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+];
+
+const EFFECTS_OPTIONS: { value: Effects; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'full', label: 'Full' },
   { value: 'light', label: 'Light' },
 ];
 
@@ -187,6 +194,7 @@ export default function AppearanceSettingsPage() {
   const [lyrics, setLyrics] = useState(false);
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
+  const { effects, slow, setEffects } = useEasing();
   const fullScreenTheme = useUi((s) => s.fullScreenTheme);
   const setFullScreenTheme = useUi((s) => s.setFullScreenTheme);
   const motion = useAppleSettings((s) => s.motion);
@@ -203,6 +211,16 @@ export default function AppearanceSettingsPage() {
             <span className={settingsUi.rowIcon} aria-hidden="true"><Palette size={18} /></span>
             <span className={settingsUi.rowLabel}>Theme</span>
             <SegmentedPills label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
+          </div>
+          <div className={`${settingsUi.row} gap-4`}>
+            <span className={settingsUi.rowIcon} aria-hidden="true"><Gauge size={18} /></span>
+            <span className={settingsUi.rowText}>
+              <span>Glass Effects</span>
+              <span className={settingsUi.rowDetail}>
+                {effects === 'auto' && slow ? 'Auto has turned the blurs off, since this computer was falling behind.' : 'Auto turns the blurs off when this computer can’t keep up. Light keeps them off.'}
+              </span>
+            </span>
+            <SegmentedPills label="Glass Effects" value={effects} options={EFFECTS_OPTIONS} onChange={setEffects} />
           </div>
         </section>
 

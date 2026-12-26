@@ -1,7 +1,8 @@
-import { Download, Quote, Sparkles } from 'lucide-react';
+import { Download, HardDrive, Quote, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
 import { setDownloadSettings, useDownloadSettings, type DownloadQuality } from '@/playback/download';
+import { useEasing } from '@/state/easing';
 import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
@@ -24,6 +25,7 @@ export default function DownloadsSettingsPage() {
   const quality = useDownloadSettings((s) => s.quality);
   const downloadLyrics = useDownloadSettings((s) => s.downloadLyrics);
   const downloadAnimatedArt = useDownloadSettings((s) => s.downloadAnimatedArt);
+  const { localOnly, setLocalOnly } = useEasing();
 
   return (
     <div className={settingsUi.centered}>
@@ -58,6 +60,15 @@ export default function DownloadsSettingsPage() {
             icon={<Sparkles size={18} />}
             checked={downloadAnimatedArt}
             onChange={(on) => setDownloadSettings({ downloadAnimatedArt: on })}
+          />
+        </section>
+        <section className={`${settingsUi.group} mt-3`}>
+          <Toggle
+            icon={<HardDrive size={18} />}
+            label="Local Music Only"
+            detail="Shows only the songs saved on this computer. Home, search and your YouTube Music library come back when this is off."
+            checked={localOnly}
+            onChange={setLocalOnly}
           />
         </section>
       </div>

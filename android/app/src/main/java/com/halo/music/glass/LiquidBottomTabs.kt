@@ -5,6 +5,10 @@
  */
 package com.halo.music.glass
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
@@ -66,6 +70,10 @@ fun LiquidBottomTabs(
     tabsCount: Int,
     glass: AdaptiveGlass,
     modifier: Modifier = Modifier,
+    /** Whether one of these tabs is the open one. */
+    chosen: Boolean = true,
+    /** Whether the bubble becomes a lens while it moves. */
+    lensed: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
     // Follows the glass, not the system theme: the bar may be inverted.
@@ -103,6 +111,8 @@ fun LiquidBottomTabs(
         var dragDistance by remember { mutableFloatStateOf(0f) }
         // Read live: a rebuilt animation would leave the finger holding the old one.
         val jelly by androidx.compose.runtime.rememberUpdatedState(glass.look.jelly)
+        val open by androidx.compose.runtime.rememberUpdatedState(chosen)
+        val reselect by androidx.compose.runtime.rememberUpdatedState(onTabReselected)
         val dampedDragAnimation = remember(animationScope) {
             DampedDragAnimation(
                 animationScope = animationScope,
@@ -185,13 +195,31 @@ fun LiquidBottomTabs(
                 )
                 .then(interactiveHighlight.modifier)
                 .height(62f.dp)
+                // A slide may start on any tab, not only the chosen one: the lens comes to the finger.
+                .pointerInput(dampedDragAnimation, tabWidth, isLtr) {
+                    fun under(x: Float) = ((if (isLtr) x else size.width - x) / tabWidth - 0.5f).fastCoerceIn(0f, (tabsCount - 1).toFloat())
+                    fun settle() {
+                        val to = dampedDragAnimation.targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                        if (to == currentIndex) { dampedDragAnimation.animateToValue(to.toFloat()); if (!open) reselect(to) } else currentIndex = to
+                    }
+                    detectHorizontalDragGestures(
+                        onDragStart = { dampedDragAnimation.press(); dampedDragAnimation.updateValue(under(it.x)) },
+                        onDragEnd = { settle() }, onDragCancel = { settle() },
+                    ) { change, _ -> change.consume(); dampedDragAnimation.updateValue(under(change.position.x)) }
+                }
                 .fillMaxWidth()
                 .padding(4f.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content
         )
 
-        CompositionLocalProvider(
+        // The bar again in the accent colour, for the lens to look at. Both are drawn only while the lens is
+        // touched or travelling: at rest it lies flat and bends nothing, so the bar looks the same without them.
+        val moving by remember(dampedDragAnimation) {
+            derivedStateOf { dampedDragAnimation.pressProgress > 0.004f || abs(dampedDragAnimation.value - dampedDragAnimation.targetValue) > 0.004f }
+        }
+        val lens = lensed && glass.mode != GlassMode.OFF && moving
+        if (lens) CompositionLocalProvider(
             LocalLiquidBottomTabScale provides {
                 lerp(1f, 1.16f, dampedDragAnimation.pressProgress)
             }
@@ -234,7 +262,10 @@ fun LiquidBottomTabs(
                 }
                 .then(interactiveHighlight.gestureModifier)
                 .then(dampedDragAnimation.modifier)
-                .drawBackdrop(
+                .graphicsLayer { alpha = if (chosen || moving) 1f else 0f }
+                .then(if (!lens) Modifier.graphicsLayer {
+                    scaleX = dampedDragAnimation.scaleX; scaleY = dampedDragAnimation.scaleY
+                }.clip(Capsule()).background(if (isLightTheme) Color.Black.copy(0.1f) else Color.White.copy(0.1f)) else Modifier.drawBackdrop(
                     backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
                     shape = { Capsule() },
                     effects = {
@@ -272,7 +303,7 @@ fun LiquidBottomTabs(
                         )
                         drawRect(Color.Black.copy(alpha = 0.03f * progress))
                     }
-                )
+                ))
                 .height(54f.dp)
                 .fillMaxWidth(1f / tabsCount)
         )

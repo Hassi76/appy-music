@@ -16,6 +16,8 @@ import { releaseMemoryWhileHidden } from './memory';
 import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
+import { askForPage } from './linkPages';
+import { LinkError, readPlaylistLink } from './playlistLink';
 import { detectDesktopLogHeading } from './deviceInfo';
 import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
@@ -393,8 +395,18 @@ app.whenReady().then(async () => {
   await serveDesktopSettings();
   // BitChord Connect: phones running Appy Music on this network (connect/manager.ts).
   serveConnect(() => mainWindow, fromPage);
-  // Software updates from Hassi76/appy-music's releases (updates.ts).
+  // Software updates from Velqoradevs/appy-music's releases (updates.ts).
   serveUpdates(() => mainWindow, fromPage);
+
+  // Playlists from a shared link (playlistLink.ts). Redirects are handed back unfollowed, and no cookies go along.
+  ipcMain.handle('appy-links:read', async (event, text: unknown) => {
+    if (!fromPage(event) || typeof text !== 'string') return null;
+    try {
+      return await readPlaylistLink(text.slice(0, 4000), askForPage);
+    } catch (error) {
+      return { error: error instanceof LinkError ? error.message : 'The connection dropped. Check the internet and try again.' };
+    }
+  });
 
   // The app's own folder in the user's Music directory, and its JSON config.
   ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));

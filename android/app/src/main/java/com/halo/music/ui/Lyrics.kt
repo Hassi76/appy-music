@@ -1,5 +1,14 @@
 package com.halo.music.ui
 
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.text.drawText
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -112,88 +121,120 @@ fun LyricsPane(song: Song, settings: Settings) {
         }
         return
     }
-    // One clock for the whole pane. Only the line being sung reads it while drawing.
+    // One clock for the whole pane, read only while the line being sung is drawn. It runs on the
+    // screen's own time and is eased toward the player's, whose position arrives in small steps.
     val clock = remember { mutableLongStateOf(player.positionMs) }
     LaunchedEffect(song, settings.lyricsOffsetMs, settings.lyricMotion) {
+        var at = player.positionMs.toDouble()
+        var last = 0L
         while (true) {
-            if (!settings.lyricMotion) delay(60) else withFrameMillis { }
-            clock.longValue = player.positionMs + settings.lyricsOffsetMs
+            if (!settings.lyricMotion) { delay(60); at = player.positionMs.toDouble() }
+            else withFrameMillis { frame ->
+                val step = if (last == 0L) 0L else (frame - last).coerceIn(0, 100)
+                last = frame
+                val real = player.positionMs.toDouble()
+                val guess = if (player.now.value.playing) at + step else real
+                at = if (abs(real - guess) > 220) real else guess + (real - guess) * 0.08
+            }
+            clock.longValue = at.toLong() + settings.lyricsOffsetMs
         }
     }
     val lines = lyrics.lines
     val now by remember(lines) { derivedStateOf { if (!lyrics.timed) -1 else lines.indexOfLast { it.timeMs <= clock.longValue + 120 } } }
     val scroll = rememberLazyListState()
-    LaunchedEffect(now) { if (now >= 0 && !scroll.isScrollInProgress) scroll.animateScrollToItem(now, -110) }
-    val touched by remember { derivedStateOf { scroll.isScrollInProgress } }
+    // A finger on the list holds it still, and for a moment after. The page's own scrolling does not count.
+    val finger by scroll.interactionSource.collectIsDraggedAsState()
+    var held by remember { mutableStateOf(false) }
+    LaunchedEffect(finger) { if (finger) held = true else if (held) { delay(2_600); held = false } }
+    LaunchedEffect(now, held) {
+        if (now < 0 || held) return@LaunchedEffect
+        val rest = scroll.layoutInfo.viewportSize.height * 0.18f
+        val line = scroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == now }
+        if (line != null) scroll.animateScrollBy(line.offset - rest, tween(620, easing = GLIDE)) else scroll.animateScrollToItem(now, -rest.toInt())
+    }
     val base = if (lyrics.timed) Type.Lyric else Type.Title
-    val style = base.copy(fontSize = base.fontSize * settings.lyricSize, lineHeight = base.lineHeight * settings.lyricSize)
+    val style = remember(base, settings.lyricSize) { base.copy(fontSize = base.fontSize * settings.lyricSize, lineHeight = base.lineHeight * settings.lyricSize, color = Color.White) }
 
-    LazyColumn(Modifier.fillMaxSize().fadeEdges(), scroll, PaddingValues(start = 28.dp, end = 28.dp, top = 26.dp, bottom = 240.dp)) {
-        itemsIndexed(lines) { index, line ->
+    LazyColumn(Modifier.fillMaxSize().fadeEdges(), scroll, PaddingValues(start = 28.dp, end = 28.dp, top = 26.dp, bottom = 320.dp)) {
+        itemsIndexed(lines, key = { i, _ -> i }, contentType = { _, line -> if (line.isGap) 0 else 1 }) { index, line ->
             val away = if (now < 0) 0 else abs(index - now)
             val active = index == now
-            // Lines ease into place one after another, nearest first.
-            val focus by animateFloatAsState(if (active || !lyrics.timed) 1f else 0f, spring(0.82f, 190f))
-            val fade by animateFloatAsState(if (active || !lyrics.timed) 1f else (0.42f - away * 0.045f).coerceAtLeast(0.14f), tween(320))
-            val soft by animateFloatAsState(if (!settings.lyricBlur || touched || active || !lyrics.timed) 0f else (away * 1.3f).coerceAtMost(6.5f), tween(380))
+            // All three are read while drawing, so a change of line moves layers and lays nothing out again.
+            val focus = animateFloatAsState(if (active || !lyrics.timed) 1f else 0f, tween(420, easing = GLIDE))
+            val fade = animateFloatAsState(if (active || !lyrics.timed) 1f else (0.46f - away * 0.05f).coerceAtLeast(0.16f), tween(360))
+            val soft = animateFloatAsState(if (!settings.lyricBlur || held || active || !lyrics.timed) 0f else (away * 1.1f).coerceAtMost(4.4f), tween(420))
             Column(
                 Modifier.fillMaxWidth()
                     .graphicsLayer {
-                        val s = 0.95f + 0.05f * focus
+                        val s = 0.95f + 0.05f * focus.value
                         scaleX = s; scaleY = s; transformOrigin = TransformOrigin(0f, 0.5f)
+                        // In whole steps: a new blur is only made when it would look different.
+                        val r = soft.value.roundToInt().dp.toPx()
+                        renderEffect = if (r > 0f) androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Decal) else null
                     }
-                    .then(if (soft > 0.3f) Modifier.blur(soft.dp, BlurredEdgeTreatment.Unbounded) else Modifier)
                     .then(if (lyrics.timed) Modifier.clickable(null, null) { player.scrubTo(line.timeMs) } else Modifier)
                     .padding(vertical = if (lyrics.timed) 11.dp else 4.dp),
             ) {
-                when {
-                    line.isGap -> if (active) GapDots(clock, line.timeMs, lines.getOrNull(index + 1)?.timeMs ?: (line.timeMs + 4_000)) else Box(Modifier.height(8.dp))
-                    active && line.isWordSynced && settings.lyricMotion -> SungLine(line, clock, style)
-                    else -> Label(line.text, style, Color.White, Modifier.graphicsLayer { alpha = fade }, lines = 10)
-                }
-                line.background?.let { Label(it.text, Type.Headline, Color.White, Modifier.padding(top = 4.dp).graphicsLayer { alpha = fade * 0.62f }, lines = 4) }
+                if (line.isGap) { if (active) GapDots(clock, line.timeMs, lines.getOrNull(index + 1)?.timeMs ?: (line.timeMs + 4_000)) else Box(Modifier.height(8.dp)) }
+                else LyricText(line, clock, style, singing = active && line.isWordSynced && settings.lyricMotion, glow = !settings.autoOptimise || settings.glassMode == 0) { fade.value }
+                line.background?.let { Label(it.text, Type.Headline, Color.White, Modifier.padding(top = 4.dp).graphicsLayer { alpha = fade.value * 0.62f }, lines = 4) }
             }
         }
         item { Label("Lyrics: ${lyrics.source}", Type.Caption, palette.dim, Modifier.padding(top = 26.dp)) }
     }
 }
 
-/** Every word fills from left to right as it is sung, lifts while it lasts, and glows when it is held. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SungLine(line: LyricLine, clock: State<Long>, style: TextStyle) {
-    FlowRow {
-        line.words.forEachIndexed { index, word ->
-            // A provider that splits inside a word leaves no space after the piece.
-            val span = line.wordSpans[index]
-            val spaced = line.text.getOrNull(span.last + 1)?.isWhitespace() ?: false
-            SungWord(line, index, word, if (spaced) word.text + " " else word.text, clock, style)
-        }
+/** How the page glides: away quickly, and a long settle. */
+private val GLIDE = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0.05f, 0.15f, 1f)
+
+/** Where a word was laid out. One that wraps has a piece on each row. */
+private class Piece(val word: Int, val box: androidx.compose.ui.geometry.Rect, val from: Float, val to: Float)
+
+private fun pieces(line: LyricLine, layout: androidx.compose.ui.text.TextLayoutResult): List<Piece> = line.words.indices.flatMap { w ->
+    val span = line.wordSpans[w].let { it.first.coerceAtLeast(0)..it.last.coerceAtMost(layout.layoutInput.text.length - 1) }
+    if (span.isEmpty()) return@flatMap emptyList()
+    val length = span.last - span.first + 1f
+    span.groupBy { layout.getLineForOffset(it) }.values.map { chars ->
+        val boxes = chars.map(layout::getBoundingBox)
+        Piece(w, androidx.compose.ui.geometry.Rect(boxes.minOf { it.left }, boxes.minOf { it.top }, boxes.maxOf { it.right }, boxes.maxOf { it.bottom }), (chars.first() - span.first) / length, (chars.last() + 1 - span.first) / length)
     }
 }
 
+/**
+ * One line of the song. Sung or not it is the same text, laid out once, so nothing shifts as its turn
+ * comes. While it is sung each word fills from left to right, lifts while it lasts and glows when it is
+ * held: all painted from that one layout, with no layer of its own for any word.
+ */
 @Composable
-private fun SungWord(line: LyricLine, index: Int, word: LyricWord, text: String, clock: State<Long>, style: TextStyle) {
-    val held = ((word.endMs - word.startMs - 700) / 1_300f).coerceIn(0f, 1f)
-    Box(Modifier.graphicsLayer {
-        val lift = line.wordLift(index, clock.value)
-        translationY = -lift * 5.dp.toPx()
-        val s = 1f + 0.05f * lift * held
-        scaleX = s; scaleY = s
-    }) {
-        Label(text, style, Color.White.copy(alpha = 0.36f))
-        val glow = if (held > 0f) style.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.White.copy(alpha = 0.55f * held), Offset.Zero, 26f)) else style
-        Label(text, glow, Color.White, Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-            val sung = (word.charsSungAt(clock.value) / word.text.length.coerceAtLeast(1)).coerceIn(0f, 1f)
-            if (sung <= 0f) return@drawWithContent
-            drawContent()
-            if (sung < 1f) {
-                val edge = 16.dp.toPx()
-                val x = (size.width + edge) * sung
-                drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = x - edge, endX = x), blendMode = BlendMode.DstIn)
+private fun LyricText(line: LyricLine, clock: State<Long>, style: TextStyle, singing: Boolean, glow: Boolean, fade: () -> Float) {
+    var layout by remember(line, style) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    val parts = remember(line, layout, singing) { layout?.takeIf { singing }?.let { pieces(line, it) } }
+    BasicText(line.text, Modifier.graphicsLayer { alpha = if (singing) 1f else fade() }.drawWithContent {
+        val text = layout
+        if (parts == null || text == null) return@drawWithContent drawContent()
+        val t = clock.value
+        val edge = 18.dp.toPx()
+        parts.forEach { p ->
+            val word = line.words[p.word]
+            val lift = line.wordLift(p.word, t)
+            val whole = (word.charsSungAt(t) / word.text.length.coerceAtLeast(1)).coerceIn(0f, 1f)
+            val sung = ((whole - p.from) / (p.to - p.from).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+            val rise = lift * 4.dp.toPx()
+            translate(top = -rise) {
+                clipRect(p.box.left - 3f, p.box.top - 8f, p.box.right + 3f, p.box.bottom + 8f) {
+                    if (sung < 1f) drawText(text, Color.White.copy(alpha = 0.36f))
+                    if (sung > 0f) {
+                        val x = p.box.left + (p.box.width + edge) * sung
+                        if (sung >= 1f) drawText(text, Color.White) else drawText(text, Brush.horizontalGradient(0f to Color.White, 1f to Color.Transparent, startX = x - edge, endX = x))
+                    }
+                }
+                val kept = ((word.endMs - word.startMs - 700) / 1_300f).coerceIn(0f, 1f)
+                if (glow && kept > 0f && lift > 0.05f) clipRect(p.box.left - 24f, p.box.top - 24f, p.box.left + p.box.width * sung + 12f, p.box.bottom + 24f) {
+                    drawText(text, Color.White.copy(alpha = 0.5f * lift), shadow = androidx.compose.ui.graphics.Shadow(Color.White.copy(alpha = 0.5f * kept * lift), Offset.Zero, 22f))
+                }
             }
-        })
-    }
+        }
+    }, style, onTextLayout = { layout = it })
 }
 
 /** Three dots that breathe and fill through an instrumental break. */

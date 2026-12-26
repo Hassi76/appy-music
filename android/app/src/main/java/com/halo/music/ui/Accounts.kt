@@ -78,31 +78,35 @@ fun AccountsPage(data: PageData) {
     InnerPage("Accounts", data) {
         item {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                Group("YOUTUBE MUSIC") {
+                Group("IMPORT A PLAYLIST") {
+                    Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
+                        Label("Paste any playlist link")
+                        Label("Spotify, Apple Music, Amazon Music, YouTube, JioSaavn or Deezer. No account with them is needed, as long as the playlist is public.", Type.Caption, palette.dim, lines = 3)
+                        Pill("Import From a Link", null, Modifier.fillMaxWidth(), Color.White, palette.accent) { data.nav.open(Route.LinkPage()) }
+                    }
+                }
+                Group("YT MUSIC") {
                     Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
                         Label(if (google != null) "Signed in" else "Your home feed, playlists and likes")
                         Label(if (google != null) "Your playlists are in the Library, and your feed is on Home." else "Sign in on Google's own page. The app never sees your password; the session is kept encrypted on this phone.", Type.Caption, palette.dim, lines = 5)
                         Label("This uses YouTube Music unofficially, so Google could sign you out or limit the account. A spare account is safer.", Type.Caption, palette.dim, lines = 4)
-                        if (google == null) Pill("Sign In With Google", null, Modifier.fillMaxWidth(), Color.White, palette.accent) { context.startActivity(Intent(context, LoginActivity::class.java)) }
+                        if (google == null) Pill("Sign In With YT Music", null, Modifier.fillMaxWidth(), Color.White, palette.accent) { context.startActivity(Intent(context, LoginActivity::class.java)) }
                         else Pill("Sign Out", null, Modifier.fillMaxWidth(), palette.text) { app.google.signOut() }
                     }
                 }
                 Group("SPOTIFY") {
                     Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-                        if (spotify != null) {
-                            Label("Connected")
-                            Label("Bring playlists over: each song is matched on YouTube Music.", Type.Caption, palette.dim, lines = 3)
+                        val web by app.spotifyWeb.signedIn.collectAsState()
+                        if (web || spotify != null) {
+                            Label("Signed in")
+                            Label("Bring playlists and Liked Songs over: each song is matched on YouTube Music.", Type.Caption, palette.dim, lines = 3)
                             Pill("Import Playlists", null, Modifier.fillMaxWidth(), Color.White, palette.accent) { data.nav.open(Route.SpotifyPage) }
-                            Pill("Disconnect", null, Modifier.fillMaxWidth(), palette.text) { app.spotify.signOut() }
+                            Pill("Sign Out", null, Modifier.fillMaxWidth(), palette.text) { if (web) app.spotifyWeb.signOut() else app.spotify.signOut() }
                         } else {
-                            var id by remember { mutableStateOf("") }
-                            Label("Connect with Spotify's official login")
-                            Label("1. Open the Spotify developer page and create an app with the Web API.\n2. Add this redirect address:  ${SpotifyAccount.REDIRECT}\n3. Paste the app's Client ID here. Spotify may ask for a Premium account to create one.", Type.Caption, palette.dim, lines = 9)
-                            Pill("Open Developer Page", null, Modifier.fillMaxWidth(), palette.text) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://developer.spotify.com/dashboard"))) }
-                            Field(id, "Client ID") { id = it.trim() }
-                            Pill("Connect Spotify", null, Modifier.fillMaxWidth(), Color.White, if (id.length == 32) palette.accent else palette.accent.copy(alpha = 0.4f)) {
-                                if (id.length == 32) app.spotify.start(context, id) else Toast.makeText(context, "A Client ID is 32 letters and numbers", Toast.LENGTH_SHORT).show()
-                            }
+                            Label("Your playlists and Liked Songs")
+                            Label("Sign in on Spotify's own page. The app never sees your password; the session is kept encrypted on this phone. Premium is not needed.", Type.Caption, palette.dim, lines = 5)
+                            Label("This uses Spotify's web player unofficially, so Spotify could sign you out or limit the account. A spare account is safer.", Type.Caption, palette.dim, lines = 4)
+                            Pill("Sign In With Spotify", null, Modifier.fillMaxWidth(), Color.White, palette.accent) { context.startActivity(Intent(context, com.halo.music.account.SpotifyLoginActivity::class.java)) }
                         }
                     }
                 }
@@ -152,42 +156,21 @@ fun AccountsPage(data: PageData) {
 }
 
 /** A picture from the web in the app's own frame, borrowing a song's place in the artwork cache. */
-private fun FeedItem.picture(): Song = song ?: HaloApp.get().youtube.online("pic-${browseId}", title, "", 0, thumb)
+internal fun FeedItem.picture(): Song = song ?: HaloApp.get().youtube.online("pic-${browseId}", title, "", 0, thumb)
 
-/** The listener's own YouTube Music shelves, under the ones made from their files. */
-@Composable
-fun HomeFeed(data: PageData) {
-    val app = HaloApp.get()
-    val session by app.google.session.collectAsState()
-    if (session == null || !data.user.settings.online) return
-    when (val feed = load(session) { app.google.home() }) {
-        Load.Busy -> PlayingBars(true, palette.dim, Modifier.padding(24.dp).size(30.dp, 22.dp))
-        is Load.Failed -> Label(feed.why, Type.Callout, palette.dim, Modifier.padding(20.dp), 3)
-        is Load.Done -> Column { feed.value.forEach { FeedShelf(it, data) } }
-    }
-}
-
-@Composable
-private fun FeedShelf(shelf: Shelf, data: PageData) {
-    SectionTitle(shelf.title)
-    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        itemsIndexed(shelf.items) { i, item -> CoverCard(item.picture(), item.title, item.subtitle, Modifier.appear(i).width(150.dp)) { open(item, data) } }
-    }
-}
-
-private fun open(item: FeedItem, data: PageData) {
+internal fun openItem(item: FeedItem, data: PageData) {
     if (item.song != null) HaloApp.get().player.radio(item.song) else item.browseId?.let { data.nav.open(Route.YouTubeList(it, item.title)) }
 }
 
 @Composable
 fun YouTubePlaylistsPage(data: PageData) {
     val lists = load(Unit) { HaloApp.get().google.playlists() }
-    InnerPage("YouTube Playlists", data) {
+    InnerPage("YT Music Playlists", data) {
         when (lists) {
             Load.Busy -> item { Waiting() }
             is Load.Failed -> item { Trouble(lists.why) }
             is Load.Done -> itemsIndexed(lists.value) { i, item ->
-                Row(Modifier.appear(i).fillMaxWidth().press { open(item, data) }.padding(horizontal = 20.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Row(Modifier.appear(i).fillMaxWidth().press { openItem(item, data) }.padding(horizontal = 20.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     Cover(item.picture(), Artwork.THUMB, Modifier.size(68.dp), 10.dp)
                     Column(Modifier.weight(1f)) { Label(item.title); Label(item.subtitle, Type.Callout, palette.dim) }
                     Glyph(Icons.Chevron, 14.dp, palette.dim)
@@ -221,23 +204,17 @@ fun YouTubeListPage(id: String, title: String, data: PageData) {
 @Composable
 fun SpotifyPage(data: PageData) {
     val app = HaloApp.get()
-    val lists = load(Unit) { app.spotify.playlists() }
+    val lists = load(Unit) { app.spotifyLists() }
     val progress by app.importing.collectAsState()
     InnerPage("Spotify", data) {
-        progress?.let { p -> item {
-            Column(Modifier.padding(20.dp).fillMaxWidth().clip(RoundedRectangle(20.dp)).background(palette.card).padding(16.dp), Arrangement.spacedBy(6.dp)) {
-                Label(p.title, Type.Headline)
-                Label(p.about, Type.Callout, palette.dim, lines = 2)
-                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedRectangle(3.dp)).background(palette.line)) { Box(Modifier.fillMaxWidth(p.part).height(5.dp).background(palette.accent)) }
-            }
-        } }
+        progress?.let { p -> item { ImportCard(p, data) } }
         when (lists) {
             Load.Busy -> item { Waiting() }
             is Load.Failed -> item { Trouble(lists.why) }
             is Load.Done -> itemsIndexed(lists.value) { i, list: SpotifyList ->
                 Row(Modifier.appear(i).fillMaxWidth().padding(horizontal = 20.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     Cover(app.youtube.online("sp-${list.id}", list.name, "", 0, list.image), Artwork.THUMB, Modifier.size(60.dp), 10.dp)
-                    Column(Modifier.weight(1f)) { Label(list.name); Label(count(list.count, "song"), Type.Callout, palette.dim) }
+                    Column(Modifier.weight(1f)) { Label(list.name); if (list.count > 0) Label(count(list.count, "song"), Type.Callout, palette.dim) }
                     Pill("Import", null) { app.importSpotify(list) }
                 }
             }

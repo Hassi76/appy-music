@@ -1,0 +1,2 @@
+<!-- The same artwork at 82%, so a round launcher shows all of its frame. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/icon_oilcalm_art" android:inset="9%"/>

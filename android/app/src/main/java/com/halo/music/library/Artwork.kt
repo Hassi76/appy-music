@@ -83,6 +83,36 @@ class Artwork(private val context: Context) {
         }
     }
 
+    private val softs = android.util.LruCache<Long, Bitmap>(12)
+
+    /** A small copy of the cover, blurred for good and a little richer. Drawn large it is the player's backdrop, and costs nothing to move. */
+    suspend fun softOf(song: Song): Bitmap? {
+        softs[song.albumId]?.let { return it }
+        val bitmap = load(song, THUMB) ?: return null
+        return withContext(Dispatchers.Default) {
+            val n = 72
+            val small = Bitmap.createScaledBitmap(bitmap.copy(Bitmap.Config.ARGB_8888, false), n, n, true)
+            var from = IntArray(n * n).also { small.getPixels(it, 0, n, 0, 0, n, n) }
+            var to = IntArray(n * n)
+            // Three passes of a box, along and then down, come out as good as a true Gaussian.
+            repeat(3) { for (down in listOf(false, true)) {
+                for (row in 0 until n) for (at in 0 until n) {
+                    var r = 0; var g = 0; var b = 0
+                    for (k in -8..8) { val i = (at + k).coerceIn(0, n - 1); val p = from[if (down) i * n + row else row * n + i]; r += p shr 16 and 255; g += p shr 8 and 255; b += p and 255 }
+                    to[if (down) at * n + row else row * n + at] = -0x1000000 or (r / 17 shl 16) or (g / 17 shl 8) or b / 17
+                }
+                val swap = from; from = to; to = swap
+            } }
+            for (i in from.indices) {
+                val p = from[i]; val r = p shr 16 and 255; val g = p shr 8 and 255; val b = p and 255
+                val grey = (r * 54 + g * 183 + b * 19) / 256
+                fun rich(c: Int) = (grey + (c - grey) * 14 / 10).coerceIn(0, 255)
+                from[i] = -0x1000000 or (rich(r) shl 16) or (rich(g) shl 8) or rich(b)
+            }
+            Bitmap.createScaledBitmap(Bitmap.createBitmap(from, n, n, Bitmap.Config.ARGB_8888), 288, 288, true).also { softs.put(song.albumId, it) }
+        }
+    }
+
     private val meshes = ConcurrentHashMap<Long, List<Color>>()
 
     /** Four colours for a gradient: the cover's quarters, made a little richer. */

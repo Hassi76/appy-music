@@ -185,8 +185,28 @@ export interface ListedDownloadFile {
   coverUrl?: string | null;
 }
 
+/** What the app read behind a playlist's link (desktop/src/playlistLink.ts). */
+export interface LinkedTrack {
+  title: string;
+  artist: string;
+  durationMs: number;
+  imageUrl: string | null;
+}
+
+export interface LinkedList {
+  service: string;
+  name: string;
+  tracks: LinkedTrack[];
+  cutShort: boolean;
+  youtubeId: string | null;
+}
+
 interface DesktopApi {
   platform: string;
+  links?: {
+    /** Reads a public playlist or album from its link; `error` is ready to show. */
+    read(text: string): Promise<LinkedList | { error: string }>;
+  };
   deviceHeading?: () => Promise<string | null>;
   settings: {
     get(): Promise<DesktopSettings>;

@@ -69,7 +69,8 @@ import com.halo.music.ui.palette
 
 class MainActivity : ComponentActivity() {
     private val nav by lazy { Nav(HaloApp.get().store.data.value.settings.startTab) }
-    private var allowed by mutableStateOf(false)
+    internal var allowed by mutableStateOf(false)
+        private set
     private var refused by mutableStateOf(false)
     private var controller: ListenableFuture<MediaController>? = null
 
@@ -89,7 +90,11 @@ class MainActivity : ComponentActivity() {
         openFrom(intent)
         val intro = savedInstanceState == null && !nav.playerOpen
         setContent {
-            val user by HaloApp.get().store.data.collectAsState()
+            val chosen by HaloApp.get().store.data.collectAsState()
+            val level by HaloApp.get().performance.level.collectAsState()
+            // Only what is drawn is eased; the listener's own choices stay as they are.
+            val user = androidx.compose.runtime.remember(chosen, level) { if (chosen.settings.autoOptimise) chosen.copy(settings = chosen.settings.eased(level)) else chosen }
+            LaunchedEffect(chosen.settings.autoOptimise) { HaloApp.get().performance.run { if (chosen.settings.autoOptimise) watch(this@MainActivity) else rest() } }
             val now by HaloApp.get().player.now.collectAsState()
             val look = user.settings.glass
             // The stain moves with the song, so it glides rather than jumps.
@@ -99,7 +104,11 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(user.settings.theme) { styleBars(nav.playerOpen) }
                 val view = androidx.compose.ui.platform.LocalView.current
                 LaunchedEffect(user.settings.highRefresh, user.settings.refreshRate) { askForRate(user.settings, view) }
-                if (allowed) Root(nav, ::styleBars) else Welcome(refused, ::requestAccess)
+                if (allowed || user.settings.started && user.settings.online) Root(nav, user, chosen.settings, ::styleBars)
+                else Welcome(refused, user.settings.started, onOnline = { HaloApp.get().store.settings { it.copy(started = true, online = true) } }) {
+                    HaloApp.get().store.settings { it.copy(started = true, online = false) }
+                    requestAccess()
+                }
                 if (intro && !user.settings.reduceMotion) Intro()
             }
         }
@@ -118,11 +127,12 @@ class MainActivity : ComponentActivity() {
 
     private fun checkAccess() {
         val now = ContextCompat.checkSelfPermission(this, audioPermission) == PackageManager.PERMISSION_GRANTED
-        if (now && !allowed) HaloApp.get().library.refresh()
+        // Without access there is nothing to find, but the rest of the app waits to be told so.
+        if (now && !allowed || !now && !HaloApp.get().library.catalog.value.loaded) HaloApp.get().library.refresh()
         allowed = now
     }
 
-    private fun requestAccess() {
+    internal fun requestAccess() {
         if (refused && !shouldShowRequestPermissionRationale(audioPermission)) {
             // Android stops asking after two refusals; only its own settings page can undo that.
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
@@ -152,6 +162,12 @@ class MainActivity : ComponentActivity() {
                 android.widget.Toast.makeText(this@MainActivity, said, android.widget.Toast.LENGTH_LONG).show()
             }
         }
+        // A playlist shared from another app, as its link with some words around it.
+        if (intent?.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT)?.take(2_000)?.let { text ->
+            intent.action = Intent.ACTION_MAIN
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            nav.open(com.halo.music.ui.Route.LinkPage(text))
+        }
         if (intent?.getBooleanExtra(OPEN_PLAYER, false) == true) nav.playerOpen = true
     }
 
@@ -163,6 +179,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         checkAccess()
+        if (HaloApp.get().store.data.value.settings.autoOptimise) HaloApp.get().performance.watch(this)
+        HaloApp.get().store.data.value.settings.let { if (it.online && it.updateCheck && it.started || it.online && it.updateCheck && allowed) HaloApp.get().updates.glance() }
         // Connecting is what starts the playback service and its notification.
         controller = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
     }
@@ -170,6 +188,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         controller?.let(MediaController::releaseFuture)
         controller = null
+        HaloApp.get().performance.rest()
         HaloApp.get().player.savePlace()
         super.onStop()
     }
@@ -178,18 +197,20 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Welcome(refused: Boolean, onAllow: () -> Unit) {
+private fun Welcome(refused: Boolean, local: Boolean, onOnline: () -> Unit, onLocal: () -> Unit) {
     Column(Modifier.fillMaxSize().background(palette.page).padding(36.dp), androidx.compose.foundation.layout.Arrangement.Center, Alignment.CenterHorizontally) {
         Image(remember { logo(480) }.asImageBitmap(), null, Modifier.size(150.dp))
-        Label("Your music, offline", Type.Hero, align = TextAlign.Center, lines = 2)
+        Label(if (local) "Your music, offline" else "All your music", Type.Hero, align = TextAlign.Center, lines = 2)
         Spacer(Modifier.height(12.dp))
         Label(
             if (refused) "Appy Music can't see your songs without access to music and audio. You can turn it on in Settings."
-            else "Appy Music plays the songs already on this phone. YouTube Music is there too, when you want it.",
+            else "Play anything from YouTube Music, or keep to the songs already on this phone. You can change this later in Settings.",
             Type.Body, palette.dim, lines = 6, align = TextAlign.Center,
         )
         Spacer(Modifier.height(30.dp))
-        Pill(if (refused) "Open Settings" else "Find My Music", null, color = Color.White, background = palette.accent, onClick = onAllow)
+        Pill("Start With YouTube Music", null, color = Color.White, background = palette.accent, onClick = onOnline)
+        Spacer(Modifier.height(12.dp))
+        Pill(if (refused) "Open Settings" else "Local Music Only", null, color = palette.text, onClick = onLocal)
     }
 }
 

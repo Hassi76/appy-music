@@ -44,7 +44,7 @@ fun SourcesPage(data: PageData) {
     val app = HaloApp.get()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sources = data.user.settings.sources
+    val sources = data.chosen.sources
     InnerPage("Music Sources", data) {
         item {
             Column(Modifier.padding(horizontal = 16.dp)) {
@@ -55,7 +55,8 @@ fun SourcesPage(data: PageData) {
                     }
                 }
                 Group("BUILT IN") {
-                    Toggle("Internet Archive", "Free FLAC: concerts by bands that allow taping, and labels that give their music away. No account. It does not have chart albums.", data.user.settings.freeLossless) { on -> app.store.settings { it.copy(freeLossless = on) } }
+                    Toggle("Internet Archive", "Free FLAC: concerts by bands that allow taping, and labels that give their music away. No account. It does not have chart albums.", data.chosen.freeLossless) { on -> app.store.settings { it.copy(freeLossless = on) } }
+                    Toggle("JioSaavn", "Search JioSaavn's songs, charts and playlists. It is not a lossless source: songs play from YouTube Music, or from a lossless source above when it has them.", data.chosen.jioSaavn) { on -> app.store.settings { it.copy(jioSaavn = on) } }
                 }
                 sources.forEach { source ->
                     Group(source.kind.title.uppercase()) {

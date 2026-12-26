@@ -16,6 +16,7 @@ import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
@@ -57,6 +58,21 @@ class YouTubeMusic(private val context: Context) {
             val thumb = item.thumbnails.maxByOrNull { it.height }?.url
             online(id, item.name, item.uploaderName.orEmpty().removeSuffix(" - Topic"), item.duration * 1000, thumb)
         }.distinctBy { it.id }
+
+    /** A public playlist from its link, a page at a time. */
+    suspend fun playlist(url: String): LinkedList = withContext(Dispatchers.IO) {
+        started
+        val info = try { PlaylistInfo.getInfo(ServiceList.YouTube, url) } catch (e: Exception) { throw IOException("That playlist is private, or the link is wrong", e) }
+        val items = ArrayList<InfoItem>(info.relatedItems)
+        var next = info.nextPage
+        while (next != null && items.size < 5_000) {
+            val more = PlaylistInfo.getMoreItems(ServiceList.YouTube, url, next)
+            if (more.items.isEmpty()) break
+            items += more.items
+            next = more.nextPage
+        }
+        LinkedList("YouTube", info.name.removePrefix("Album - "), songs(items).map { LinkedTrack(it.title, it.artist, it.durationMs, it) }, cutShort = next != null)
+    }
 
     /** A song that lives on YouTube. The same video always gets the same id. */
     fun online(id: String, title: String, artist: String, durationMs: Long, thumb: String?): Song {

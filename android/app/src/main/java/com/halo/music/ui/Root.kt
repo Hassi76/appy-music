@@ -1,8 +1,11 @@
 package com.halo.music.ui
 
+import com.halo.music.glass.GlassButton
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -79,12 +82,11 @@ import com.kyant.shapes.RoundedRectangle
 import kotlinx.coroutines.launch
 
 @Composable
-fun Root(nav: Nav, onPlayerShown: (Boolean) -> Unit) {
+fun Root(nav: Nav, user: com.halo.music.library.UserData, chosen: com.halo.music.library.Settings, onPlayerShown: (Boolean) -> Unit) {
     val app = HaloApp.get()
     val catalog by app.library.catalog.collectAsState()
-    val user by app.store.data.collectAsState()
     val now by app.player.now.collectAsState()
-    val data = PageData(catalog, user, now, nav)
+    val data = PageData(catalog, user, now, nav, chosen)
     val scope = rememberCoroutineScope()
 
     BackHandler(nav.playerOpen || nav.sheet != null || nav.stack.size > 1 || nav.tab != Tab.HOME) {
@@ -110,10 +112,18 @@ fun Root(nav: Nav, onPlayerShown: (Boolean) -> Unit) {
         val covered = nav.sheet != null
         val soft by androidx.compose.animation.core.animateFloatAsState(if (covered && LocalBlurEdges.current && LocalGlass.current.mode != GlassMode.OFF) 1f else 0f, tween(260))
         Box(Modifier.fillMaxSize().then(if (soft > 0.02f) Modifier.blur((13 * soft).dp) else Modifier).then(if (covered && LocalGlass.current.mode != GlassMode.OFF) Modifier.layerBackdrop(everything) else Modifier)) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (down.value < 0.002f) 0f else 1f }.recordFor(pages, user.settings.glassMode != 2 && (user.settings.dock == 0 || user.settings.dock == 2)).background(palette.page).graphicsLayer {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (down.value < 0.002f) 0f else 1f }.recordFor(pages, user.settings.glassMode != 2 && (user.settings.dock == 0 || user.settings.dock == 4 || user.settings.dock == 2)).background(palette.page).graphicsLayer {
                 val back = 1f - down.value.coerceIn(0f, 1f)
                 scaleX = 1f - 0.06f * back; scaleY = 1f - 0.06f * back
-            }) { Pages(data) }
+            }.nestedScroll(remember(nav) { object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                private var run = 0f
+                override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                    // A steady scroll one way, not a twitch, folds the bar or brings it back.
+                    run = if (run * consumed.y < 0) consumed.y else run + consumed.y
+                    if (run < -90) nav.folded = true else if (run > 60 || available.y > 0) nav.folded = false
+                    return androidx.compose.ui.geometry.Offset.Zero
+                }
+            } })) { Pages(data) }
             Dock(data, pages, Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = ((down.value - 0.6f) / 0.4f).coerceIn(0f, 1f) })
             if (now.song != null && (nav.playerOpen || down.value < 0.999f)) {
                 Box(Modifier.fillMaxSize().graphicsLayer {
@@ -178,6 +188,7 @@ private fun Pages(data: PageData) {
                 Route.LooksPage -> LooksPage(data)
                 Route.AccountsPage -> AccountsPage(data)
                 Route.SpotifyPage -> SpotifyPage(data)
+                is Route.LinkPage -> LinkPage(route.shared, data)
                 Route.YouTubePlaylists -> YouTubePlaylistsPage(data)
                 is Route.YouTubeList -> YouTubeListPage(route.id, route.title, data)
                 Route.SoundPage -> SoundPage(data)
@@ -198,8 +209,8 @@ private fun Dock(data: PageData, backdrop: Backdrop, modifier: Modifier) {
     val nav = data.nav
     val page = palette.page
     // With glass switched off the floating bar keeps its shape and turns solid.
-    if (data.user.settings.dock == 3 || data.user.settings.dock == 0 && LocalGlass.current.mode == GlassMode.OFF) return PillBar(data, backdrop, modifier)
-    if (data.user.settings.dock != 0) return NormalBar(data, backdrop, modifier)
+    if (data.user.settings.dock == 3 || (data.user.settings.dock == 0 || data.user.settings.dock == 4) && LocalGlass.current.mode == GlassMode.OFF) return PillBar(data, backdrop, modifier)
+    if (data.user.settings.dock != 0 && data.user.settings.dock != 4) return NormalBar(data, backdrop, modifier)
     // The soft edge is its own layer behind the bars, or it would fade them too.
     Box(modifier.fillMaxWidth()) {
     Box(Modifier.matchParentSize().then(if (LocalBlurEdges.current) Modifier.blurEdge(backdrop, page, atTop = false) else Modifier.background(Brush.verticalGradient(listOf(page.copy(alpha = 0f), page.copy(alpha = 0.55f))))))
@@ -208,21 +219,60 @@ private fun Dock(data: PageData, backdrop: Backdrop, modifier: Modifier) {
             .navigationBarsPadding().padding(start = 21.dp, end = 21.dp, top = 30.dp, bottom = 8.dp),
         Arrangement.spacedBy(8.dp),
     ) {
-        AnimatedVisibility(data.now.song != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-            data.now.song?.let { MiniPlayer(it, data, backdrop) }
-        }
         val glass = LocalGlass.current
-        LiquidBottomTabs(
-            selectedTabIndex = { nav.tab.ordinal },
-            onTabSelected = { nav.select(Tab.entries[it]) },
-            onTabReselected = { nav.toRoot() },
-            backdrop = backdrop, tabsCount = TabIcons.size, glass = glass,
-        ) {
-            TabIcons.forEachIndexed { index, (icon, name) ->
-                val color = if (index == nav.tab.ordinal) glass.accent else glass.contentColor
-                LiquidBottomTab({ nav.select(Tab.entries[index]) }) {
-                    Glyph(icon, 25.dp, color)
-                    if (data.user.settings.tabLabels) Label(name, Type.Tab, color)
+        val song = data.now.song
+        if (data.user.settings.dock == 4) {
+            AnimatedVisibility(song != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) { song?.let { MiniPlayer(it, data, backdrop) } }
+            LiquidBottomTabs(
+                selectedTabIndex = remember { { nav.tab.ordinal } }, onTabSelected = { nav.select(Tab.entries[it]) }, onTabReselected = { nav.toRoot() },
+                backdrop = backdrop, tabsCount = TabIcons.size, glass = glass, lensed = data.user.settings.tabLens,
+            ) {
+                TabIcons.forEachIndexed { index, (icon, name) ->
+                    val on = index == nav.tab.ordinal
+                    val color = if (on) glass.accent else glass.contentColor
+                    LiquidBottomTab({ nav.select(Tab.entries[index]) }) {
+                        HopGlyph(icon, on, 25.dp, color)
+                        if (data.user.settings.tabLabels) Label(name, Type.Tab, color)
+                    }
+                }
+            }
+            return@Column
+        }
+        val calm = LocalCalm.current
+        // Folded, the song sits between the open tab and Search on a single row; a scroll up or a tap brings the bar back.
+        AnimatedContent(nav.folded && song != null, transitionSpec = {
+            if (calm) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+            else (fadeIn(tween(220, 60)) + slideInVertically(spring(0.86f, 420f)) { if (targetState) -it / 4 else it / 5 }) togetherWith fadeOut(tween(130))
+        }, contentAlignment = Alignment.BottomCenter, label = "dock") { folded ->
+            if (folded && song != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                val (icon, name) = TabIcons[nav.tab.ordinal]
+                GlassButton(name, backdrop, { nav.folded = false }, Modifier.size(54.dp)) { Glyph(icon, 24.dp, glass.accent) }
+                Box(Modifier.weight(1f)) { MiniPlayer(song, data, backdrop) }
+                if (nav.tab != Tab.SEARCH) GlassButton("Search", backdrop, { nav.select(Tab.SEARCH) }, Modifier.size(54.dp)) { Glyph(Icons.Search, 23.dp, glass.contentColor) }
+            } else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                AnimatedVisibility(song != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) { song?.let { MiniPlayer(it, data, backdrop) } }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    // Search stands apart, as on the iPhone.
+                    val main = TabIcons.dropLast(1)
+                    var last by remember { androidx.compose.runtime.mutableIntStateOf(nav.tab.ordinal.coerceAtMost(main.lastIndex)) }
+                    LaunchedEffect(nav.tab) { if (nav.tab != Tab.SEARCH) last = nav.tab.ordinal }
+                    LiquidBottomTabs(
+                        selectedTabIndex = remember { { if (nav.tab == Tab.SEARCH) last else nav.tab.ordinal } },
+                        onTabSelected = { if (nav.tab != Tab.SEARCH || it != last) nav.select(Tab.entries[it]) },
+                        onTabReselected = { if (nav.tab == Tab.SEARCH) nav.select(Tab.entries[it]) else nav.toRoot() },
+                        backdrop = backdrop, tabsCount = main.size, glass = glass, modifier = Modifier.weight(1f), chosen = nav.tab != Tab.SEARCH, lensed = data.user.settings.tabLens,
+                    ) {
+                        main.forEachIndexed { index, (icon, name) ->
+                            val on = index == nav.tab.ordinal
+                            val color = if (on) glass.accent else glass.contentColor
+                            LiquidBottomTab({ nav.select(Tab.entries[index]) }) {
+                                HopGlyph(icon, on, 25.dp, color)
+                                if (data.user.settings.tabLabels) Label(name, Type.Tab, color)
+                            }
+                        }
+                    }
+                    val searching = nav.tab == Tab.SEARCH
+                    GlassButton("Search", backdrop, { if (searching) nav.toRoot() else nav.select(Tab.SEARCH) }, Modifier.size(62.dp)) { HopGlyph(Icons.Search, searching, 25.dp, if (searching) glass.accent else glass.contentColor) }
                 }
             }
         }
@@ -256,7 +306,7 @@ private fun NormalBar(data: PageData, backdrop: Backdrop, modifier: Modifier) {
                     Modifier.weight(1f).press { if (on) nav.toRoot() else nav.select(Tab.entries[index]) }.semantics { contentDescription = name },
                     Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally,
                 ) {
-                    Glyph(icon, 25.dp, color)
+                    HopGlyph(icon, index == nav.tab.ordinal, 25.dp, color)
                     if (data.user.settings.tabLabels) Label(name, Type.Tab, color)
                 }
             }
@@ -286,7 +336,7 @@ private fun PillBar(data: PageData, backdrop: Backdrop, modifier: Modifier) {
                         .press { if (on) nav.toRoot() else nav.select(Tab.entries[index]) }.semantics { contentDescription = name },
                     Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
                 ) {
-                    Glyph(icon, 24.dp, color)
+                    HopGlyph(icon, on, 24.dp, color)
                     if (data.user.settings.tabLabels) Label(name, Type.Tab, color)
                 }
             }
@@ -315,7 +365,7 @@ private fun MiniPlayer(song: Song, data: PageData, backdrop: Backdrop, bare: Boo
             .height(54.dp).padding(start = 12.dp, end = 10.dp),
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
-        Cover(song, Artwork.THUMB, Modifier.size(36.dp), 8.dp)
+        Crossfade(song, Modifier.size(36.dp), tween(320), label = "mini") { Cover(it, Artwork.THUMB, Modifier.fillMaxSize(), 8.dp) }
         Column(Modifier.weight(1f)) {
             Label(song.title, Type.Callout.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
             Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
@@ -330,7 +380,7 @@ private fun MiniPlayer(song: Song, data: PageData, backdrop: Backdrop, bare: Boo
 
 @Composable
 private fun DockKey(icon: ImageVector, label: String, onClick: () -> Unit) =
-    Box(Modifier.size(42.dp).press(onClick = onClick).semantics { contentDescription = label }, Alignment.Center) { Glyph(icon, 25.dp) }
+    Box(Modifier.size(42.dp).press(onClick = onClick).semantics { contentDescription = label }, Alignment.Center) { SwapGlyph(icon, 25.dp) }
 
 // ---- Sheets --------------------------------------------------------------------
 

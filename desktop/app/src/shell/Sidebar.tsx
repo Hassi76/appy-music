@@ -1,4 +1,4 @@
-import { ArrowUpRight, CircleArrowDown, ListMusic, Settings } from 'lucide-react';
+import { ArrowUpRight, CircleArrowDown, Link2, ListMusic, Settings } from 'lucide-react';
 import type { CSSProperties, MouseEvent } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { useLocation, useNavigate } from 'react-router';
@@ -25,7 +25,9 @@ import { config } from '@/config';
 import { desktop } from '@/desktop';
 import { LIBRARY_SECTIONS, type LibrarySection } from '@/data/music/library';
 import { useLibraryPlaylists, useSignedIn } from '@/data/music/queries';
+import { canReadLinks, useSavedLists } from '@/data/links/savedLists';
 import { useSpotifyPlaylists } from '@/data/spotify/queries';
+import { useEasing } from '@/state/easing';
 import { useExtensionUpdate } from '@/extension/useExtensionUpdate';
 import { useSpotifySignedIn } from '@/extension/useSpotifyAuth';
 import { usePlayer } from '@/state/player';
@@ -182,6 +184,36 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
+/** Playlists brought in with a link, kept on this computer. */
+function LinkedNav({ onNavigate }: { onNavigate: () => void }) {
+  const lists = useSavedLists((s) => s.lists);
+  return (
+    <>
+      <h2 className={sectionHeader}>From a Link</h2>
+      <ul className={list}>
+        <li>
+          <SectionNavLink to="/import" end className={item} onNavigate={onNavigate}>
+            <span className={icon}>
+              <Link2 size={17} strokeWidth={1.8} />
+            </span>
+            <span className={navLabel}>Import From a Link</span>
+          </SectionNavLink>
+        </li>
+        {lists.map((saved) => (
+          <li key={saved.id}>
+            <SectionNavLink to={`/import/${saved.id}`} className={item} onNavigate={onNavigate}>
+              <span className={icon}>
+                <ListMusic size={17} strokeWidth={1.8} />
+              </span>
+              <span className={navLabel}>{saved.name}</span>
+            </SectionNavLink>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** Spotify's playlists, once the extension can read them as the user (prompt §7.1). */
 function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
   const playlists = useSpotifyPlaylists();
@@ -239,6 +271,7 @@ export function Sidebar() {
   const softwareUpdate = useSoftwareUpdate();
   const signedIn = useSignedIn();
   const spotifySignedIn = useSpotifySignedIn();
+  const localOnly = useEasing((s) => s.localOnly);
   const close = () => setDrawerOpen(false);
   const inSettings = isSettingsPath(location.pathname);
 
@@ -273,8 +306,8 @@ export function Sidebar() {
           </PrefetchLink>
         </div>
         <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none]">
-          <NavList items={PRIMARY} onNavigate={close} />
-          {signedIn ? (
+          {!localOnly && <NavList items={PRIMARY} onNavigate={close} />}
+          {signedIn && !localOnly ? (
             <LibraryNav onNavigate={close} />
           ) : (
             <>
@@ -282,7 +315,8 @@ export function Sidebar() {
               <NavList items={DOWNLOADS_ONLY} onNavigate={close} />
             </>
           )}
-          {spotifySignedIn && <SpotifyNav onNavigate={close} />}
+          {canReadLinks && !localOnly && <LinkedNav onNavigate={close} />}
+          {spotifySignedIn && !localOnly && <SpotifyNav onNavigate={close} />}
         </div>
         <div className="relative z-1 flex flex-col gap-2 px-3 pt-2.5 pb-4">
           {!config.desktop && (

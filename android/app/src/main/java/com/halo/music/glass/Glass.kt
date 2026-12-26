@@ -47,8 +47,8 @@ import com.halo.music.library.GlassLook
 import com.kyant.shapes.Capsule
 import kotlin.math.abs
 
-/** How much work the glass may be: everything, blur and tint only, or a plain solid pane. */
-enum class GlassMode { FULL, LIGHT, OFF }
+/** How much work the glass may be: everything, one bend and a lit rim over a small blur, blur and tint only, or a plain solid pane. */
+enum class GlassMode { FULL, OPTIMISED, LIGHT, OFF }
 
 /**
  * One kind of glass, built from the listener's [look]: grade the picture behind it, blur it,
@@ -67,11 +67,14 @@ class AdaptiveGlass(
     val contentColor: Color = if (isLight) Color.Black else Color.White
     val measured = look.measured && measuredGlassSupported && mode == GlassMode.FULL
     private val plain = mode != GlassMode.FULL
+    /** The quick shader lays on its own tint and rim. */
+    private val quick = mode == GlassMode.OPTIMISED && measuredGlassSupported
 
     /** [reach] scales the bent edge down for small panes, and [press] fades it in under a finger. */
     fun BackdropEffectScope.effects(press: Float = 1f, reach: Float = 1f, corner: Float = 0f) {
         if (mode == GlassMode.OFF) return
         if (mode == GlassMode.LIGHT) { blur(6.dp.toPx()); return }
+        if (mode == GlassMode.OPTIMISED) return quickGlass(this@AdaptiveGlass, corner, light())
         if (measured) return measuredGlass(this@AdaptiveGlass, corner, light())
         colorControls(brightness = look.brightness, contrast = 1f, saturation = look.saturation)
         if (look.blur > 0.2f) blur(look.blur.dp.toPx())
@@ -88,7 +91,7 @@ class AdaptiveGlass(
     }
     /** The measured shader tones the glass itself, so only a stain is left to lay on it. */
     val drawSurface: DrawScope.() -> Unit = {
-        if (!measured) drawRect(tint) else {
+        if (!measured && !quick) drawRect(tint) else {
             if (pane != null) drawRect(pane.copy(alpha = 0.3f))
             if (stain != null) drawRect(stain.copy(alpha = look.stain * 0.35f))
         }
@@ -97,14 +100,14 @@ class AdaptiveGlass(
     /** What the selection does to the bar under it while it is lifted. */
     fun BackdropEffectScope.selection(lift: Float) {
         val strength = (look.refraction / if (look.measured) 32f else 24f).coerceIn(0.6f, 2f)
-        if (plain) return
-        if (measured) measuredLens(lift, strength)
+        if (mode == GlassMode.OFF) return
+        if (look.measured && measuredGlassSupported) measuredLens(lift, strength)
         else lens(10.dp.toPx() * lift, 14.dp.toPx() * lift * strength, chromaticAberration = true)
     }
 
     fun highlight(alpha: Float = 1f): Highlight {
         val base = Highlight.Default
-        val strength = if (measured) 0f else look.rim * alpha
+        val strength = if (measured || quick) 0f else look.rim * alpha
         val style = base.style
         return base.copy(
             width = base.width * strength.coerceIn(1f, 2f), alpha = (base.alpha * strength).coerceIn(0f, 1f),
@@ -112,7 +115,7 @@ class AdaptiveGlass(
         )
     }
 
-    fun shadow(): Shadow = Shadow(radius = 14.dp * look.shadow.coerceAtLeast(0.1f), color = Color.Black.copy(alpha = (0.12f * look.shadow).coerceIn(0f, 0.5f)))
+    fun shadow(): Shadow = Shadow(radius = (if (plain) 8.dp else 14.dp) * look.shadow.coerceAtLeast(0.1f), color = Color.Black.copy(alpha = (0.12f * look.shadow).coerceIn(0f, 0.5f)))
 
     fun with(accent: Color, isLight: Boolean) = AdaptiveGlass(isLight, accent, look, stain, light, pane, mode)
 }

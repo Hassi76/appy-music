@@ -732,9 +732,11 @@ describe('TrackMenu download UI lifecycle', () => {
     expect(host.textContent).toContain('Download animated song art');
 
     const switches = Array.from(host.querySelectorAll('input[type="checkbox"]')) as HTMLInputElement[];
-    expect(switches).toHaveLength(2);
+    expect(switches).toHaveLength(3);
     expect(switches[0]!.checked).toBe(true);
     expect(switches[1]!.checked).toBe(false);
+    // Local Music Only, off by default too.
+    expect(switches[2]!.checked).toBe(false);
 
     act(() => {
       switches[0]!.click();

@@ -74,7 +74,7 @@ describe('SettingsPage colophon', () => {
 
     const githubLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'GitHub')!;
     act(() => githubLink.click());
-    expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/Hassi76/appy-music');
+    expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/Velqoradevs/appy-music');
 
     const devLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'Based on BitChord')!;
     act(() => devLink.click());

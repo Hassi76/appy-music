@@ -83,7 +83,7 @@ data class Settings(
     val backdrop: Int = 0,
     /** The big cover: 0 square, 1 a turning record. */
     val coverShape: Int = 0,
-    val coverCorner: Float = 14f,
+    val coverCorner: Float = 16f,
     val beatPulse: Boolean = true,
     val marquee: Boolean = true,
     val tabLabels: Boolean = true,
@@ -102,9 +102,21 @@ data class Settings(
     val movingBackdrop: Boolean = true,
     /** Lyrics fill word by word, on every frame. */
     val lyricMotion: Boolean = true,
-    /** 0 full, 1 optimised, 2 off. */
+    /** 0 full, 3 optimised for middling phones, 1 light, 2 off. */
     val glassMode: Int = 0,
-    /** 0 floating capsule, 1 a normal solid bar across the foot of the screen, with no glass at all, 2 the same bar frosted, 3 a solid floating pill. */
+    /** Effects step down by themselves while frames are being dropped, and come back when there is room. */
+    val autoOptimise: Boolean = true,
+    /** The first, full liquid glass stays, whatever else Auto Optimise lightens. */
+    val keepGlass: Boolean = false,
+    /** The tab bar's bubble turns into a lens under a finger and as it travels. */
+    val tabLens: Boolean = true,
+    /** The first question has been answered, so the app opens without asking for the phone's music. */
+    val started: Boolean = false,
+    /** JioSaavn's catalogue in Search. Its songs play from YouTube Music or a lossless source. */
+    val jioSaavn: Boolean = true,
+    /** Asks the project's page now and then whether there is a newer version. */
+    val updateCheck: Boolean = true,
+    /** 0 floating capsule with Search beside it, 4 the first one, with all five tabs in the capsule, 1 a normal solid bar across the foot of the screen, with no glass at all, 2 the same bar frosted, 3 a solid floating pill. */
     val dock: Int = 0,
     val reduceMotion: Boolean = false,
     val blurEdges: Boolean = true,
@@ -159,6 +171,26 @@ data class Settings(
 ) {
     /** Every effect that costs a slow phone something is on. */
     val allEffects get() = glassMode != 2 && blurEdges && !reduceMotion && movingBackdrop && beatPulse && mixAmbient && lyricMotion && lyricBlur && marquee && onlineCanvas && !smallCovers
+
+    /** Nothing leaves the phone, and nothing is asked of the network. */
+    val localOnly get() = !online
+
+    /**
+     * What is drawn at each step of Auto Optimise. Only ever takes effects away from what was chosen, and
+     * never writes to the choices themselves. The liquid glass is the last thing touched: everything around it
+     * gives way first, and at the final step it only moves to the quicker shader, which still bends and shines.
+     */
+    fun eased(level: Int): Settings = if (level <= 0) this else copy(
+        glass = if (glass.tilt) glass.copy(tilt = false) else glass,
+        lyricBlur = false,
+        blurEdges = false,
+        movingBackdrop = movingBackdrop && level < 2,
+        mixAmbient = mixAmbient && level < 2,
+        beatPulse = beatPulse && level < 3,
+        marquee = marquee && level < 3,
+        onlineCanvas = onlineCanvas && level < 3,
+        glassMode = if (level >= 3 && glassMode == 0 && !keepGlass) 3 else glassMode,
+    )
 
     /** Switching glass on brings back the bar that is made of it, or little would seem to change. Off, that same bar turns solid. */
     fun withGlass(on: Boolean) = copy(glassMode = if (!on) 2 else if (glassMode == 2) 0 else glassMode, dock = if (on && (dock == 1 || dock == 3)) 0 else dock)
@@ -259,6 +291,12 @@ class UserStore(context: Context, scope: CoroutineScope) {
     /** Keeps an online song's details, so history and playlists can still name it. */
     fun remember(song: Song) = _data.update {
         if (song.remoteId == null || it.online.any { s -> s.id == song.id }) it else it.copy(online = listOf(song) + it.online)
+    }
+
+    fun remember(songs: List<Song>) = _data.update {
+        val known = it.online.mapTo(HashSet()) { s -> s.id }
+        val fresh = songs.filter { s -> s.remoteId != null && known.add(s.id) }
+        if (fresh.isEmpty()) it else it.copy(online = fresh + it.online)
     }
 
     fun setCanvas(song: Long, video: String?) = _data.update {

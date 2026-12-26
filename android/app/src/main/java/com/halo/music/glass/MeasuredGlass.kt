@@ -105,8 +105,9 @@ half4 main(float2 xy) {
     float keep = mix(0.72 - 0.0012 * mean, 0.28 + 0.0018 * mean, light) * chroma;
 
     // The rim bends the page: at the very edge it shows what lies well inside.
-    float fall = pow(clamp(1.0 - depth / warp.x, 0.0, 1.0), warp.z);
-    float3 behind = look(q + edge.yz * fall * warp.y);
+    // Away from it nothing is bent, which is most of the pane.
+    float fall = depth >= warp.x ? 0.0 : pow(clamp(1.0 - depth / warp.x, 0.0, 1.0), warp.z);
+    float3 behind = fall <= 0.0 ? float3(content.eval(xy).rgb) : look(q + edge.yz * fall * warp.y);
     float luma = dot(behind, LUMA);
     float3 color = clamp(add + gain * luma + keep * (behind - luma), 0.0, 1.0);
 
@@ -189,6 +190,61 @@ internal fun BackdropEffectScope.measuredGlass(glass: AdaptiveGlass, corner: Flo
         setFloatUniform("rim", look.rim)
         setFloatUniform("sun", kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat())
         setFloatUniform("corner", corner / density)
+    }
+}
+
+private const val QUICK = """
+uniform shader content;
+uniform float2 size;
+uniform float2 offset;
+uniform float dpr;
+uniform float corner;
+uniform float2 warp;     // how wide the bent rim is, and how far it looks inward
+uniform float2 sun;
+uniform float rim;
+uniform float4 tint;
+uniform float chroma;
+
+half4 main(float2 xy) {
+    float2 p = (xy + offset - size * 0.5) / dpr;
+    float2 halves = size / dpr * 0.5;
+    float r = corner <= 0.0 ? min(halves.x, halves.y) : min(corner, min(halves.x, halves.y));
+    float2 q = abs(p) - (halves - r);
+    float2 out2 = max(q, float2(0.0));
+    float reach = length(out2);
+    float depth = r - reach - min(max(q.x, q.y), 0.0);
+    float2 way = (reach > 0.001 ? out2 / reach : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0))) * sign(p + 1e-6);
+    float t = clamp(1.0 - depth / warp.x, 0.0, 1.0);
+    float2 at = clamp(xy + offset - way * t * t * warp.y * dpr, float2(0.5), size - 0.5) - offset;
+    float3 c = float3(content.eval(at).rgb);
+    float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
+    c = mix(float3(luma), c, chroma);
+    c = mix(c, tint.rgb, tint.a);
+    float line = step(0.0, depth) * clamp(1.6 - depth, 0.0, 1.0);
+    c += rim * line * (0.10 + 0.42 * abs(dot(way, sun)));
+    return half4(half3(clamp(c, 0.0, 1.0)), 1.0);
+}
+"""
+
+/**
+ * Glass for middling phones: a small blur, then one look at the page per pixel where the measured
+ * shader takes four and works out Apple's exact curve. It still bends at the rim and catches the light.
+ */
+internal fun BackdropEffectScope.quickGlass(glass: AdaptiveGlass, corner: Float, sun: Float) {
+    val look = glass.look
+    blur(look.blur.coerceIn(2f, 5f).dp.toPx())
+    if (!measuredGlassSupported) return
+    val angle = Math.toRadians(sun.toDouble())
+    runtimeShaderEffect("QuickGlass", QUICK, "content") {
+        setFloatUniform("size", size.width, size.height)
+        setFloatUniform("offset", -padding, -padding)
+        setFloatUniform("dpr", density)
+        setFloatUniform("corner", corner / density)
+        setFloatUniform("warp", (look.bevel * 1.2f).coerceIn(6f, 16f), (look.refraction * 0.7f).coerceAtMost(26f))
+        setFloatUniform("sun", kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat())
+        setFloatUniform("rim", look.rim * if (glass.isLight) 0.9f else 0.6f)
+        glass.tint.let { setFloatUniform("tint", it.red, it.green, it.blue, (it.alpha - 0.18f).coerceIn(0.1f, 0.9f)) }
+        setFloatUniform("chroma", look.saturation.coerceIn(1f, 1.8f))
     }
 }
 

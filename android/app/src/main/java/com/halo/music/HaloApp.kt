@@ -12,6 +12,9 @@ import com.halo.music.library.Artwork
 import com.halo.music.library.Library
 import com.halo.music.library.Song
 import com.halo.music.library.UserStore
+import com.halo.music.online.LinkedList
+import com.halo.music.online.LinkedTrack
+import com.halo.music.online.PlaylistLink
 import com.halo.music.online.YouTubeMusic
 import com.halo.music.player.HaloPlayer
 import com.music.bitchord.playback.smart.AnalysisLog
@@ -25,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
@@ -43,38 +47,88 @@ class HaloApp : Application() {
 
     private fun routeProxy() = com.halo.music.online.ProxyRoute.apply(store.data.value.settings, proxyPassword)
     val google by lazy { GoogleAccount(secure, youtube) }
+    /** Which account a kept page belongs to, without keeping the account itself. */
+    private fun owner() = google.session.value?.let { (it.dataSyncId ?: it.cookie).hashCode().toString() }
+    val homeFeed by lazy { com.halo.music.account.Feed(scope, java.io.File(filesDir, "home-feed.json"), ::owner) { google.home() } }
+    val newFeed by lazy { com.halo.music.account.Feed(scope, java.io.File(filesDir, "new-feed.json"), ::owner) { google.explore() } }
+    val spotifyWeb by lazy { com.halo.music.account.SpotifyWeb(this, secure) }
     val spotify by lazy { SpotifyAccount(secure) }
     val scrobbler by lazy { Scrobbler(secure) }
     val artwork by lazy { Artwork(this) }
+    val performance by lazy { Performance(this) }
+    val updates by lazy { com.halo.music.online.Updates(this, scope) }
     val analyzer by lazy { SongAnalyzer(this) }
     val player by lazy { HaloPlayer(this, analyzer, store, youtube, scope, ::keepGoing) }
 
-    class Importing(val title: String, val about: String, val part: Float)
+    /** How an import is going. [playlist] is the one it made here, and [missed] the songs it could not find. */
+    class Importing(val title: String, val about: String, val part: Float, val playlist: Long? = null, val missed: List<String> = emptyList())
     private val _importing = MutableStateFlow<Importing?>(null)
     val importing: StateFlow<Importing?> = _importing
+    private val busyImporting get() = _importing.value?.part?.let { it < 1f } == true
 
-    /** Finds each of a Spotify playlist's songs on YouTube Music and saves them as a playlist here. */
-    fun importSpotify(list: SpotifyList) {
-        if (_importing.value?.part?.let { it < 1f } == true) return
-        scope.launch {
-            _importing.value = Importing(list.name, "Reading the playlist…", 0f)
+    fun importSpotify(list: SpotifyList) = bring(list.name, toApp = true, toYouTube = false) {
+        LinkedList("Spotify", list.name, (if (spotifyWeb.signedIn.value) spotifyWeb.tracks(list.id) else spotify.tracks(list.id)).map { LinkedTrack(it.title, it.artist, it.durationMs) })
+    }
+
+    suspend fun spotifyLists(): List<SpotifyList> = if (spotifyWeb.signedIn.value) spotifyWeb.playlists() else spotify.playlists()
+
+    /** Plays a song known only by name: its recording on YouTube Music, or in full quality where a source has it. False when nothing matches. */
+    suspend fun playNamed(track: LinkedTrack): Boolean {
+        val song = PlaylistLink.match(listOf(track), youtube::search) { _, _, _ -> }.first().let { if (it.failed) throw java.net.ConnectException() else it.song } ?: return false
+        player.radio(song)
+        return true
+    }
+
+    /** What is behind a pasted or shared playlist link. */
+    suspend fun readLink(text: String): LinkedList = PlaylistLink.read(text) { place ->
+        try { youtube.playlist(place.url) } catch (e: java.io.IOException) {
+            // A private list of the listener's own opens through their account.
+            if (google.session.value == null) throw e
+            val songs = google.songs("VL${place.id}")
+            LinkedList("YouTube", "YouTube Playlist", songs.map { LinkedTrack(it.title, it.artist, it.durationMs, it) })
+        }
+    }
+
+    fun importLink(list: LinkedList, name: String, toApp: Boolean, toYouTube: Boolean) = bring(name.ifBlank { list.name }, toApp, toYouTube) { list }
+
+    /** Finds each song on YouTube Music, then saves the playlist here, in the listener's YouTube account, or both. */
+    private fun bring(name: String, toApp: Boolean, toYouTube: Boolean, read: suspend () -> LinkedList) {
+        if (busyImporting) return
+        _importing.value = Importing(name, "Reading the playlist…", 0f)
+        importJob = scope.launch {
             try {
-                val tracks = spotify.tracks(list.id)
-                val found = ArrayList<Song>()
-                tracks.forEachIndexed { i, track ->
-                    _importing.value = Importing(list.name, "${i + 1} of ${tracks.size}: ${track.title}", i.toFloat() / tracks.size)
-                    // The right song is about the same length; anything else is a remix, a live cut or a cover.
-                    val hits = runCatching { youtube.search("${track.title} ${track.artist}") }.getOrDefault(emptyList()).take(6)
-                    (hits.firstOrNull { kotlin.math.abs(it.durationMs - track.durationMs) < 4_000 } ?: hits.firstOrNull { kotlin.math.abs(it.durationMs - track.durationMs) < 15_000 })?.let(found::add)
+                val tracks = read().tracks
+                val looked = PlaylistLink.match(tracks, youtube::search) { done, title, slow -> if (coroutineContext.isActive) _importing.value = Importing(name, "$done of ${tracks.size}: $title" + if (slow) "\nYouTube is limiting searches right now, so this is going slowly. You can keep using the app." else "", done * 0.98f / tracks.size) }
+                val found = looked.mapNotNull { it.song }.distinctBy { it.id }
+                val dropped = looked.count { it.failed }
+                val missed = tracks.filterIndexed { i, _ -> looked[i].song == null && !looked[i].failed }.map { if (it.artist.isBlank()) it.title else "${it.title} by ${it.artist}" }
+                if (found.isEmpty()) throw java.io.IOException(if (dropped > 0) "The connection dropped. Check the internet and try again." else "None of these songs are on YouTube Music.")
+                var made: Long? = null
+                val said = ArrayList<String>()
+                if (toApp) { store.remember(found); made = store.createPlaylist(name, found.map { it.id }); said += "Saved ${found.size} of ${tracks.size} songs in Appy Music." }
+                if (toYouTube) {
+                    _importing.value = Importing(name, "Saving to your YouTube account…", 0.99f)
+                    said += try { google.createPlaylist(name, found.mapNotNull { it.remoteId }); "Added ${found.size} of ${tracks.size} songs to your YouTube account." }
+                    catch (e: Exception) { "Not saved to YouTube. ${PlaylistLink.said(e)}" }
                 }
-                found.forEach(store::remember)
-                store.createPlaylist(list.name, found.map { it.id }.distinct())
-                _importing.value = Importing(list.name, "Saved ${found.size} of ${tracks.size} songs to your playlists", 1f)
+                if (dropped > 0) said += "${if (dropped == 1) "1 song" else "$dropped songs"} could not be looked up because the connection dropped."
+                _importing.value = Importing(name, said.joinToString(" "), 1f, made, missed)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _importing.value = null
+                throw e
             } catch (e: Exception) {
-                _importing.value = Importing(list.name, e.message ?: "The import stopped", 1f)
+                _importing.value = Importing(name, PlaylistLink.said(e), 1f)
             }
         }
     }
+
+    private var importJob: kotlinx.coroutines.Job? = null
+
+    /** Gives up the import that is going on. Nothing of it is kept. */
+    fun stopImport() { importJob?.cancel() }
+
+    /** Clears the last result, once it has been read. */
+    fun importSeen() { if (!busyImporting) _importing.value = null }
 
     override fun onCreate() {
         super.onCreate()
