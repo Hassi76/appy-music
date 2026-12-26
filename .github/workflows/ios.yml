@@ -18,6 +18,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The newest iPhone kit on these Macs, for Liquid Glass.
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+
 defaults:
   run:
     working-directory: ios
@@ -25,7 +29,7 @@ defaults:
 jobs:
   # The mixing engine it shares with Android. Kept between runs until its own files change.
   engine:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +43,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - if: steps.kept.outputs.cache-hit != 'true'
         uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '9.5' }
+        with: { gradle-version: '9.5.0' }
       - if: steps.kept.outputs.cache-hit != 'true'
         run: ./fetch.sh
       - run: tar -cf vendor.tar Vendor && ls Vendor
@@ -48,7 +52,7 @@ jobs:
 
   build:
     needs: engine
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -84,7 +88,7 @@ jobs:
 
   test:
     needs: build
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 40
     strategy:
       fail-fast: false
