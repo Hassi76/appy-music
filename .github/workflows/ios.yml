@@ -84,8 +84,6 @@ jobs:
 
   test:
     needs: build
-    # A failed iPhone build must not hide what the simulator has to say.
-    if: ${{ !cancelled() && needs.engine.result != 'failure' }}
     runs-on: macos-26
     timeout-minutes: 40
     strategy:
