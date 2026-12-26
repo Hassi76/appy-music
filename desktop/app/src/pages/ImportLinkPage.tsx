@@ -35,7 +35,7 @@ export default function ImportLinkPage() {
             In Spotify, Apple Music, Amazon Music, YouTube, JioSaavn or Deezer, open a playlist or album, choose Share and copy its link. The playlist has to be public.
           </p>
           <input
-            className={settingsUi.input}
+            className={`${settingsUi.input} w-full!`}
             type="text"
             aria-label="Playlist link"
             placeholder="https://…"
