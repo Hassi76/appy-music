@@ -1,0 +1,136 @@
+import AVFoundation
+import AppyEngine
+import XCTest
+@testable import AppyMusic
+
+/// Runs the real analyser, models and mixer on the simulator, rendering to a file instead of a speaker.
+@MainActor final class AppyTests: XCTestCase {
+    private var seed: URL { URL(filePath: ProcessInfo.processInfo.environment["APPY_SEED"] ?? "/tmp/appy-songs") }
+
+    private func songs() throws -> [Song] {
+        try ["Test Band - First Light 124.wav", "Test Band - Second Sun 120.wav"].map { name in
+            let to = Folders.music.appending(path: name)
+            if !FileManager.default.fileExists(atPath: to.path) { try FileManager.default.copyItem(at: seed.appending(path: name), to: to) }
+            let file = try AVAudioFile(forReading: to)
+            return Song(id: "file:" + name, title: name, artist: "Test Band", album: "", duration: Double(file.length) / file.fileFormat.sampleRate)
+        }
+    }
+
+    private func measure(_ analyzer: Analyzer, _ songs: [Song]) async throws {
+        analyzer.prepare(songs.map { ($0, Library.url($0)) })
+        for _ in 0..<600 where !songs.allSatisfy(analyzer.isMeasured) { try await Task.sleep(for: .milliseconds(200)) }
+        XCTAssertTrue(songs.allSatisfy(analyzer.isMeasured), "the songs were not measured in two minutes")
+    }
+
+    func testTempoIsFound() async throws {
+        let analyzer = Analyzer(), songs = try songs()
+        try await measure(analyzer, songs)
+        for (song, bpm) in zip(songs, [124.0, 120.0]) {
+            let found = analyzer.analysis(song)
+            print("APPY \(song.title): \(found.bpm) BPM, key \(found.key), confidence \(found.beatConfidence), \(found.downbeats.count) downbeats")
+            XCTAssertEqual(found.bpm, bpm, accuracy: 0.6)
+            XCTAssertGreaterThan(found.beatConfidence, 0.55)
+        }
+    }
+
+    /// Plays the end of one song into the next and checks the beats met, using the sound that came out.
+    func testMixIsOnTheBeat() async throws {
+        let analyzer = Analyzer(), songs = try songs()
+        try await measure(analyzer, songs)
+        let store = Store(file: Folders.streamed.appending(path: "test-store.json"))
+        store.settings = Settings()
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
+        let player = Player(store: store, library: Library(), analyzer: analyzer, fetcher: Fetcher(store: store), offline: format)
+        var made = 0.0
+        player.now = { made }
+        player.play(songs)
+        for _ in 0..<100 where !player.playing { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(player.playing, player.trouble ?? "did not start")
+
+        let url = FileManager.default.temporaryDirectory.appending(path: "mix.wav")
+        try? FileManager.default.removeItem(at: url)
+        let out = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16], commonFormat: .pcmFormatFloat32, interleaved: false)
+        let buffer = AVAudioPCMBuffer(pcmFormat: player.engine.manualRenderingFormat, frameCapacity: 1024)!
+        func render(_ seconds: Double, write: Bool) throws {
+            for _ in 0..<Int(seconds * 44_100 / 1024) {
+                XCTAssertEqual(try player.engine.renderOffline(1024, to: buffer), .success)
+                if write { try out.write(from: buffer) }
+                made += 1024 / 44_100
+                player.tick()
+            }
+        }
+        try render(1, write: false)
+        let plan = try XCTUnwrap(player.upcoming, "nothing was planned")
+        print("APPY plan \(plan.style) \(plan.start)-\(plan.end) on the beat: \(plan.beatMatched)")
+        XCTAssertTrue(plan.beatMatched)
+        player.seek(plan.start - 14)
+        var heardMix = false
+        for _ in 0..<70 { try render(1, write: true); heardMix = heardMix || player.mix != nil; if heardMix, player.mix == nil { break } }
+        XCTAssertTrue(heardMix, "no mix happened")
+        XCTAssertNil(player.mix, "the mix never ended")
+        XCTAssertEqual(player.index, 1)
+        try render(8, write: true)
+        print("APPY beat errors, ms: \(player.beatErrors.map { Int(($0 * 1000).rounded()) })")
+        XCTAssertLessThan(abs(player.beatErrors.last ?? 1), 0.015, "the beats were not lined up")
+        let kept = XCTAttachment(contentsOfFile: url)
+        kept.name = "mix"
+        kept.lifetime = .keepAlways
+        add(kept)
+    }
+
+    func testSoundIsUntouchedAtRest() async throws {
+        let song = try songs()[0], store = Store(file: Folders.streamed.appending(path: "test-store-2.json"))
+        store.settings = Settings()
+        store.settings.normalize = false
+        store.settings.automix = false
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
+        let player = Player(store: store, library: Library(), analyzer: Analyzer(), fetcher: Fetcher(store: store), offline: format)
+        player.play([song])
+        for _ in 0..<100 where !player.playing { try await Task.sleep(for: .milliseconds(50)) }
+        let buffer = AVAudioPCMBuffer(pcmFormat: player.engine.manualRenderingFormat, frameCapacity: 1024)!
+        for _ in 0..<200 { _ = try player.engine.renderOffline(1024, to: buffer) }
+        XCTAssertGreaterThan(player.takePeak(), 0.3)
+        XCTAssertLessThan(player.takePeak(), 0.01)
+    }
+
+    /// YouTube's sound comes as fragmented MP4, which has to open like any other file.
+    func testFragmentedAudioOpens() async throws {
+        let from = seed.appending(path: "fragmented.m4a"), to = Folders.streamed.appending(path: "fragmented.m4a")
+        try? FileManager.default.removeItem(at: to)
+        try FileManager.default.copyItem(at: from, to: to)
+        try await Fetcher.settle(to, expecting: 20)
+        let file = try AVAudioFile(forReading: to)
+        XCTAssertEqual(Double(file.length) / file.fileFormat.sampleRate, 20, accuracy: 0.5)
+        file.framePosition = file.length / 2
+        let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 4096)!
+        try file.read(into: buffer)
+        XCTAssertEqual(buffer.frameLength, 4096)
+    }
+
+    func testWebSources() async throws {
+        let live = try await Archive.search("jack johnson banana pancakes")
+        XCTAssertTrue(live.contains { $0.title.localizedCaseInsensitiveContains("banana pancakes") })
+        let songs = try await YouTubeMusic.search("daft punk instant crush")
+        XCTAssertFalse(songs.isEmpty)
+        print("APPY YouTube: \(songs.first.map { "\($0.title) | \($0.artist) | \($0.album) | \($0.duration)" } ?? "-")")
+        let radio = try await YouTubeMusic.radio(songs[0])
+        XCTAssertGreaterThan(radio.count, 5)
+        let words = await LyricsFinder().lyrics(Song(id: "x", title: "Banana Pancakes", artist: "Jack Johnson", album: "", duration: 191))
+        print("APPY lyrics: \(words?.source ?? "none"), \(words?.lines.count ?? 0) lines, by word: \(words?.lines.contains { !$0.words.isEmpty } ?? false)")
+        XCTAssertGreaterThan(words?.lines.count ?? 0, 5)
+    }
+
+    /// YouTube often refuses data centres, where this runs, so a refusal is reported rather than failed.
+    func testYouTubePlays() async throws {
+        let song = Song(id: "yt:khnokW3Mw24", title: "Instant Crush", artist: "Daft Punk", album: "", duration: 338)
+        do {
+            let url = try await Fetcher(store: Store(file: Folders.streamed.appending(path: "s3.json"))).fetch(song)
+            let file = try AVAudioFile(forReading: url)
+            print("APPY YouTube sound: \(Double(file.length) / file.fileFormat.sampleRate) s, \(file.fileFormat)")
+            XCTAssertGreaterThan(Double(file.length) / file.fileFormat.sampleRate, 300)
+        } catch {
+            print("APPY YouTube sound refused: \(error)")
+            throw XCTSkip("YouTube refused this machine: \(error.localizedDescription)")
+        }
+    }
+}

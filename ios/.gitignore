@@ -1,0 +1,8 @@
+AppyMusic.xcodeproj/
+Vendor/
+engine/build/
+engine/.gradle/
+engine/.kotlin/
+DerivedData/
+AppyMusic/Info.plist
+*.ipa

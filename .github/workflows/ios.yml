@@ -1,0 +1,159 @@
+name: iPhone
+
+# Builds the iPhone app on a Mac, uses it on an iPhone simulator, and packs it for real iPhones.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Put the tested app on this release, such as v1.0.0. Empty only tests.
+        default: ''
+  push:
+    branches: [main, iphone]
+    paths: ['ios/**', '.github/workflows/ios.yml', 'android/app/src/main/cpp/analyzer/**', 'android/app/src/main/java/com/music/bitchord/playback/smart/**', 'android/app/src/main/java/com/halo/music/automix/**']
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: ios
+
+jobs:
+  # The mixing engine it shares with Android. Kept between runs until its own files change.
+  engine:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - id: kept
+        uses: actions/cache@v4
+        with:
+          path: ios/Vendor
+          key: vendor-${{ hashFiles('ios/fetch.sh', 'ios/engine/**', 'android/app/src/main/java/com/music/bitchord/playback/smart/**', 'android/app/src/main/java/com/halo/music/automix/**') }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.5' }
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: ./fetch.sh
+      - run: tar -cf vendor.tar Vendor && ls Vendor
+      - uses: actions/upload-artifact@v4
+        with: { name: vendor, path: ios/vendor.tar, retention-days: 3 }
+
+  build:
+    needs: engine
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        for: [simulator, iphone]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: vendor, path: ios }
+      - run: tar -xf vendor.tar && (which xcodegen || brew install -q xcodegen) && xcodegen generate
+      - name: Build
+        run: |
+          set -o pipefail
+          if [ ${{ matrix.for }} = simulator ]; then WHAT=build-for-testing; TO='generic/platform=iOS Simulator'; else WHAT=build; TO='generic/platform=iOS'; fi
+          xcodebuild $WHAT -project AppyMusic.xcodeproj -scheme AppyMusic -configuration Release -destination "$TO" -derivedDataPath DerivedData \
+            -skipPackagePluginValidation -skipMacroValidation ENABLE_TESTABILITY=YES CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
+            || { grep -E 'error:|fatal|Undefined|ld: |BUILD' build.log | sort -u | cut -c1-400 | head -80; exit 1; }
+          tail -2 build.log
+      - if: matrix.for == 'simulator'
+        run: tar -czf products.tgz -C DerivedData/Build Products
+      - if: matrix.for == 'simulator'
+        uses: actions/upload-artifact@v4
+        with: { name: products, path: ios/products.tgz, compression-level: 0, retention-days: 3 }
+      - if: matrix.for == 'iphone'
+        run: |
+          mkdir -p Payload && cp -R DerivedData/Build/Products/Release-iphoneos/AppyMusic.app Payload/
+          VERSION=$(plutil -extract CFBundleShortVersionString raw Payload/AppyMusic.app/Info.plist)
+          zip -qry "AppyMusic-$VERSION-iPhone.ipa" Payload
+          ls -la *.ipa; lipo -info Payload/AppyMusic.app/AppyMusic; plutil -p Payload/AppyMusic.app/Info.plist | grep -E 'Minimum|Version|Identifier'
+      - if: matrix.for == 'iphone'
+        uses: actions/upload-artifact@v4
+        with: { name: iphone, path: ios/*.ipa, compression-level: 0 }
+
+  test:
+    needs: build
+    # A failed iPhone build must not hide what the simulator has to say.
+    if: ${{ !cancelled() && needs.engine.result != 'failure' }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [AppyTests, AppyUITests]
+    env:
+      APPY_SEED: /tmp/appy-songs
+      TEST_RUNNER_APPY_SEED: /tmp/appy-songs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: products, path: ios }
+      - name: Start an iPhone simulator, and make the test songs
+        run: |
+          tar -xzf products.tgz
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS-26' in k for x in d[k] if x['name']=='iPhone 17 Pro'][-1])")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" &
+          (python3 -m venv /tmp/py && /tmp/py/bin/pip -q install numpy && /tmp/py/bin/python tools/make_songs.py "$APPY_SEED" && cp tools/fragmented.m4a "$APPY_SEED/")
+          wait; xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          xcrun simctl ui "$UDID" appearance dark
+      - name: Use it
+        run: |
+          xcrun simctl spawn "$UDID" log stream --level info --predicate 'subsystem == "com.appy.music"' --style compact > app.log 2>&1 &
+          set +e
+          xcodebuild test-without-building -xctestrun "$(ls Products/*.xctestrun)" -destination "id=$UDID" -only-testing:${{ matrix.suite }} -resultBundlePath Tests.xcresult > test.log 2>&1
+          CODE=$?
+          grep -E "APPY|error:|Test Case.*(passed|failed|skipped)|TEST " test.log | cut -c1-400
+          echo "--- what the app said"; grep -v Filtering app.log | cut -c1-260 | tail -60
+          xcrun xcresulttool export attachments --path Tests.xcresult --output-path shots > /dev/null
+          python3 - <<'P'
+          import json, os
+          for t in json.load(open('shots/manifest.json')):
+              for a in t['attachments']:
+                  n = a['suggestedHumanReadableName']
+                  os.rename('shots/' + a['exportedFileName'], 'shots/' + n.split('_')[0] + os.path.splitext(n)[1])
+          P
+          exit $CODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seen-${{ matrix.suite }}
+          path: |
+            ios/shots
+            ios/*.log
+          if-no-files-found: ignore
+
+  # Only what has just been used above goes out.
+  publish:
+    if: inputs.release != ''
+    needs: [build, test]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.release }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: iphone, path: files }
+      - run: |
+          cd files; ls -la
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p SHA256SUMS.txt -O old.txt
+          files=$(ls AppyMusic-*-iPhone.ipa)
+          { grep -v -- '-iPhone\.' old.txt; sha256sum $files; } | sort -k2 > SHA256SUMS.txt; cat SHA256SUMS.txt
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber $files SHA256SUMS.txt
