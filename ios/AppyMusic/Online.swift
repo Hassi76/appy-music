@@ -2,6 +2,7 @@ import AVFoundation
 import CryptoKit
 import Foundation
 import Network
+import os
 import YouTubeKit
 
 typealias JSON = [String: Any]
@@ -14,7 +15,13 @@ enum Web {
         return URLSession(configuration: c)
     }()
 
+    /// Local Music Only shuts this, and nothing goes out.
+    private static let open = OSAllocatedUnfairLock(initialState: true)
+    static func allow(_ on: Bool) { open.withLock { $0 = on } }
+    static func check() throws { if !open.withLock({ $0 }) { throw Failure("Local Music Only is on. Switch it off under Customise to go online.") } }
+
     static func json(_ request: URLRequest, _ who: String) async throws -> JSON {
+        try check()
         let (data, answer) = try await session.data(for: request)
         let code = (answer as? HTTPURLResponse)?.statusCode ?? 0
         if code == 401 || code == 403 { throw Failure("\(who) refused the sign-in") }
@@ -24,6 +31,7 @@ enum Web {
     }
 
     static func url(_ base: String, _ query: KeyValuePairs<String, String> = [:]) throws -> URL {
+        try check()
         guard var parts = URLComponents(string: base) else { throw Failure("That address is not right") }
         if !query.isEmpty {
             parts.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
@@ -241,8 +249,39 @@ enum YouTubeMusic {
     }
 
     /// Every song of a playlist or album, a page at a time.
-    static func songs(_ browse: String) async throws -> [Song] {
-        var page = try await ask("browse", ["browseId": browse], mine: true), out: [Song] = [], seen = Set<String>()
+    static func songs(_ browse: String, mine: Bool = true) async throws -> [Song] {
+        try await list(browse, mine: mine).songs
+    }
+
+    /// A list behind a link: anyone's if it is public, and the listener's own private ones when they are signed in.
+    static func linked(_ id: String) async throws -> LinkedList {
+        let browse = id.hasPrefix("VL") ? id : "VL" + id
+        var found = (name: "", songs: [Song]())
+        do { found = try await list(browse, mine: false) } catch { if GoogleSession.current.withLock({ $0 == nil }) { throw error } }
+        if found.songs.isEmpty, GoogleSession.current.withLock({ $0 != nil }) { found = try await list(browse, mine: true) }
+        return LinkedList(service: "YouTube", name: found.name.isEmpty ? "YouTube Playlist" : found.name, tracks: found.songs.map { LinkedTrack(title: $0.title, artist: $0.artist, seconds: $0.duration, song: $0) })
+    }
+
+    /// Makes a private playlist in the listener's own account.
+    static func create(_ title: String, _ videos: [String]) async throws {
+        let clean = String(title.filter { $0 != "<" && $0 != ">" }.prefix(150)), batch = 100
+        let answer = try await ask("playlist/create", ["title": clean.isEmpty ? "Appy Music" : clean, "description": "", "privacyStatus": "PRIVATE", "videoIds": Array(videos.prefix(batch))], mine: true)
+        guard let id = answer["playlistId"] as? String else { throw Failure("YouTube Music did not make the playlist") }
+        var rest = Array(videos.dropFirst(batch))
+        while !rest.isEmpty {
+            let actions = rest.prefix(batch).map { ["action": "ACTION_ADD_VIDEO", "addedVideoId": $0] }
+            let edit = try await ask("browse/edit_playlist", ["playlistId": id.hasPrefix("VL") ? String(id.dropFirst(2)) : id, "actions": actions], mine: true)
+            // It refuses with a cheerful 200, so the words count as well.
+            if let status = edit["status"] as? String, status != "STATUS_SUCCEEDED" { throw Failure("YouTube Music stopped adding songs part of the way") }
+            rest.removeFirst(min(batch, rest.count))
+        }
+    }
+
+    private static func list(_ browse: String, mine: Bool) async throws -> (name: String, songs: [Song]) {
+        var page = try await ask("browse", ["browseId": browse], mine: mine)
+        let head = find("musicResponsiveHeaderRenderer", in: page).first ?? find("musicDetailHeaderRenderer", in: page).first
+        let name = runs(head?["title"]).joined()
+        var out: [Song] = [], seen = Set<String>()
         // An album's rows carry no cover of their own; the page's does for all of them.
         let cover = pictures(page).last
         for _ in 0..<40 {
@@ -255,9 +294,9 @@ enum YouTubeMusic {
                 out.append(song)
             }
             guard let next = find("continuationItemRenderer", in: page).last, let token = (find("continuationCommand", in: next).first)?["token"] as? String else { break }
-            page = try await ask("browse", ["continuation": token], mine: true)
+            page = try await ask("browse", ["continuation": token], mine: mine)
         }
-        return out
+        return (name, out)
     }
 
     /// What YouTube Music would play after `song`.
@@ -271,6 +310,7 @@ enum YouTubeMusic {
 
     /// AAC, the kind an iPhone plays by itself.
     static func address(_ song: Song, light: Bool) async throws -> URL {
+        try Web.check()
         func ask() async throws -> [YouTubeKit.Stream] { try await YouTube(videoID: song.rest, methods: [.local]).streams.filterAudioOnly().filter { $0.fileExtension == .m4a } }
         var streams: [YouTubeKit.Stream] = []
         do { streams = try await ask() } catch {
@@ -311,6 +351,7 @@ enum YouTubeMusic {
             return file
         }
         if song.isLocal { throw Failure("This file is gone") }
+        try Web.check()
         if let task = busy[song.id] { return try await task.value }
         let light = !store.settings.highQuality, servers = store.settings.servers
         let task = Task.detached { try await Fetcher.save(song, light: light, servers: servers) }

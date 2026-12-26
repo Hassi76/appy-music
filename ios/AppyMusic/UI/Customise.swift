@@ -8,6 +8,7 @@ struct Customise: View {
     @Environment(Account.self) private var account
     @State private var cached = 0
     @State private var signing = false
+    @Environment(Updates.self) private var updates
 
     static let icons = [("", "Oil Lens"), ("OilCalm", "Still Oil"), ("Classic", "Inverted"), ("Red", "Red"), ("Midnight", "Midnight"), ("Gold", "Gold"),
                         ("Prism", "Prism"), ("Ocean", "Ocean"), ("Lime", "Lime"), ("Glass", "Glass"), ("Smoke", "Smoked Glass"), ("Mono", "Mono")]
@@ -17,9 +18,12 @@ struct Customise: View {
         NavigationStack {
             Form {
                 Section {
+                    Toggle("Local Music Only", isOn: Binding(get: { !store.settings.online }, set: { store.settings.online = !$0 }))
+                } footer: { Text("Plays just the songs on this iPhone, and the app contacts nothing.") }
+                if store.settings.online { Section {
                     if account.signedIn { LabeledContent("YouTube Music", value: "Signed in"); Button("Sign Out", role: .destructive) { account.signOut() } }
                     else { Button("Sign In with Google", systemImage: "person.crop.circle") { signing = true } }
-                } header: { Text("YouTube Music") } footer: { Text("For your playlists and home feed, and for songs YouTube will not play signed out. YouTube is reached unofficially and could limit an account that signs in here, so a spare one is safer.") }
+                } header: { Text("YouTube Music") } footer: { Text("For your playlists and home feed, and for songs YouTube will not play signed out. YouTube is reached unofficially and could limit an account that signs in here, so a spare one is safer.") } }
                 Section("Automix") {
                     Toggle(isOn: $store.settings.automix) { VStack(alignment: .leading) { Text("Automix"); Text("Lines up the beat and blends one song into the next").font(.footnote).foregroundStyle(.secondary) } }
                     if store.settings.automix { Picker("Length of a Mix", selection: $store.settings.phraseBars) { Text("Automatic").tag(0); Text("8 bars").tag(8); Text("16 bars").tag(16) } }
@@ -75,6 +79,12 @@ struct Customise: View {
                     Picker("Keep up to", selection: $store.settings.cacheMB) { ForEach([300, 800, 2000, 5000], id: \.self) { Text($0 < 1000 ? "\($0) MB" : "\($0 / 1000) GB").tag($0) } }
                     Button("Clear \(cached.formatted(.byteCount(style: .file)))") { player.fetcherClear(); cached = Fetcher.cachedBytes }
                 }
+                Section {
+                    Toggle("Tell Me About Updates", isOn: $store.settings.updates)
+                    if let found = updates.found { Link("Version \(found.version) is out", destination: found.page) }
+                    else { Button("Check for Updates") { Task { await updates.check() } } }
+                    if let said = updates.said { Text(said).foregroundStyle(.secondary) }
+                } footer: { Text("Asks Appy Music's page on GitHub twice a day at most. Not while Local Music Only is on.") }.disabled(!store.settings.online)
                 Section { Link("Website and Source Code", destination: URL(string: "https://github.com/Velqoradevs/appy-music")!); LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") }
             }
             .navigationTitle("Customise").navigationBarTitleDisplayMode(.inline)

@@ -8,14 +8,14 @@ import SwiftUI
     var body: some Scene {
         WindowGroup {
             Root()
-                .environment(app.store).environment(app.library).environment(app.player).environment(app.fetcher).environment(app.analyzer).environment(app.account)
+                .environment(app.store).environment(app.library).environment(app.player).environment(app.fetcher).environment(app.analyzer).environment(app.account).environment(app.importer).environment(app.updates)
                 .tint(app.store.settings.tint)
                 .preferredColorScheme([nil, .light, .dark][app.store.settings.theme])
                 .task { await app.begin() }
                 .onOpenURL { url in Task { await app.library.take([url]) } }
         }
         .onChange(of: phase) { _, now in
-            if now == .active { Task { await app.library.scan() } } else { app.player.keepPlace(); app.store.save() }
+            if now == .active { Task { await app.library.scan(); await app.updates.glance(app.store.settings.online && app.store.settings.updates) } } else { app.player.keepPlace(); app.store.save() }
         }
     }
 }
@@ -24,10 +24,12 @@ import SwiftUI
     static let shared = AppModel()
     let store = Store(), library = Library(), analyzer = Analyzer()
     let fetcher: Fetcher, player: Player
-    let lyrics = LyricsFinder(), account = Account()
+    let lyrics = LyricsFinder(), account = Account(), updates = Updates()
+    let importer: Importer
 
     private init() {
         fetcher = Fetcher(store: store)
+        importer = Importer(store: store)
         player = Player(store: store, library: library, analyzer: analyzer, fetcher: fetcher)
     }
 

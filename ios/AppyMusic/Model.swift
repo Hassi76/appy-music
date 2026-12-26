@@ -61,6 +61,9 @@ struct Settings: Codable, Equatable {
     var highQuality = true
     var archive = true
     var servers: [Server] = []
+    /// Off, only the songs on this iPhone play and the app contacts nothing.
+    var online = true
+    var updates = true
     var cacheMB = 800
 
     static let accents: [(String, Color)] = [
@@ -83,7 +86,7 @@ struct Saved: Codable {
 
 /// Everything the listener chose or made, in one file.
 @MainActor @Observable final class Store {
-    var data: Saved { didSet { later() } }
+    var data: Saved { didSet { Web.allow(data.settings.online); later() } }
     var settings: Settings { get { data.settings } set { data.settings = newValue } }
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private let file: URL
@@ -91,6 +94,7 @@ struct Saved: Codable {
     init(file: URL = Folders.support.appending(path: "store.json")) {
         self.file = file
         data = Store.read(file)
+        Web.allow(data.settings.online)
     }
 
     /// Lays what was saved over the defaults, so a file from an older version keeps working.

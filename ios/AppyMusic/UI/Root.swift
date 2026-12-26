@@ -68,6 +68,8 @@ struct Home: View {
     @State private var customising = false
     @Environment(Account.self) private var account
     @State private var feed: [YouTubeMusic.Shelf] = []
+    @Environment(Updates.self) private var updates
+    private var online: Bool { store.settings.online }
 
     private static let live = ["Grateful Dead", "Jack Johnson", "Smashing Pumpkins", "Elliott Smith", "Warren Zevon", "My Morning Jacket", "Animal Collective", "Ryan Adams"]
 
@@ -75,6 +77,7 @@ struct Home: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
+                    if let new = updates.found { UpdateCard(update: new) }
                     if library.songs.isEmpty { welcome }
                     if !store.data.recent.isEmpty { shelf("Recently Played", store.data.recent) }
                     let most = store.data.recent.filter { store.data.plays[$0.id, default: 0] > 2 }.sorted { store.data.plays[$0.id]! > store.data.plays[$1.id]! }
@@ -82,7 +85,7 @@ struct Home: View {
                     if !store.data.liked.isEmpty { shelf("Favourites", store.data.liked) }
                     if !library.songs.isEmpty { shelf("On This iPhone", library.songs) }
                     ForEach(feed) { shelf in FeedShelf(shelf: shelf) }
-                    if store.settings.archive {
+                    if store.settings.archive, online {
                         VStack(alignment: .leading, spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Live, in Lossless").font(.title2.bold())
@@ -101,7 +104,7 @@ struct Home: View {
                 }.padding(.vertical, 12)
             }
             .navigationTitle("Home")
-            .task(id: account.signedIn) { feed = account.signedIn ? (try? await YouTubeMusic.home()) ?? [] : [] }
+            .task(id: "\(account.signedIn) \(online)") { feed = account.signedIn && online ? (try? await YouTubeMusic.home()) ?? [] : [] }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("Add Music", systemImage: "plus") { adding = true } }
                 ToolbarItem(placement: .topBarTrailing) { Button("Customise", systemImage: "slider.horizontal.3") { customising = true } }
@@ -197,8 +200,8 @@ struct SearchPage: View {
     var body: some View {
         NavigationStack {
             List {
-                Picker("Where", selection: $place) { ForEach(Place.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented).listRowSeparator(.hidden).listRowBackground(Color.clear)
+                if store.settings.online { Picker("Where", selection: $place) { ForEach(Place.allCases, id: \.self) { Text($0.rawValue) } }
+                    .pickerStyle(.segmented).listRowSeparator(.hidden).listRowBackground(Color.clear) }
                 ForEach(Array(found.enumerated()), id: \.element.id) { i, song in
                     SongRow(song: song) {
                         // A YouTube song starts its own radio; elsewhere the rest of the list follows.
@@ -215,7 +218,7 @@ struct SearchPage: View {
             }
             .navigationTitle("Search")
             .searchable(text: $query, prompt: "Songs and Artists")
-            .task(id: "\(query)|\(place)") { await look() }
+            .task(id: "\(query)|\(place)|\(store.settings.online)") { await look() }
             .onAppear { if Home.isLive(query) { place = .lossless } }
             .onChange(of: query) { _, now in if Home.isLive(now) { place = .lossless } }
         }
@@ -223,6 +226,7 @@ struct SearchPage: View {
 
     private func look() async {
         problem = nil
+        let place = store.settings.online ? place : .mine
         let words = query.trimmingCharacters(in: .whitespaces)
         guard !words.isEmpty else { found = place == .mine ? library.songs : []; busy = false; return }
         if place == .mine { found = library.search(words); busy = false; return }
@@ -268,12 +272,13 @@ struct LibraryPage: View {
                     NavigationLink { SongList(title: "Favourites", songs: store.data.liked) } label: { Label("Favourites", systemImage: "star") }
                     NavigationLink { Albums() } label: { Label("Albums", systemImage: "square.stack") }
                     NavigationLink { SongList(title: "Recently Played", songs: store.data.recent) } label: { Label("Recently Played", systemImage: "clock") }
-                    if account.signedIn { NavigationLink { YouTubePlaylists() } label: { Label("YouTube Music", systemImage: "play.rectangle") } }
+                    if account.signedIn, store.settings.online { NavigationLink { YouTubePlaylists() } label: { Label("YouTube Music", systemImage: "play.rectangle") } }
                 }
                 Section("Playlists") {
                     ForEach(store.data.playlists) { list in
                         NavigationLink { PlaylistPage(id: list.id) } label: { HStack(spacing: 12) { Cover(song: list.songs.first, corner: 6).frame(width: 44); VStack(alignment: .leading) { Text(list.name); Text("\(list.songs.count) songs").font(.subheadline).foregroundStyle(.secondary) } } }
                     }.onDelete { store.data.playlists.remove(atOffsets: $0) }
+                    if store.settings.online { NavigationLink { LinkPage() } label: { Label("Import From a Link", systemImage: "link") } }
                     Button("New Playlist", systemImage: "plus") { store.data.playlists.append(Playlist(name: "Playlist \(store.data.playlists.count + 1)")) }
                 }
                 Section("Songs") {

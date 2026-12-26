@@ -80,6 +80,57 @@ import XCTest
         add(kept)
     }
 
+    func testLinksAreRecognised() {
+        let id = "5Rrf7mqN8uus2AaQQQNdc1"
+        for (link, service, album) in [("https://open.spotify.com/intl-de/playlist/\(id)?si=abc", PlaylistLink.Service.spotify, false), ("spotify:album:\(id)", .spotify, true),
+            ("https://music.apple.com/in/playlist/my-mix/pl.u-abc123?ls=1", .apple, false), ("https://music.amazon.co.uk/albums/B0ABCDEF12?trackAsin=B0X", .amazon, true),
+            ("https://music.youtube.com/playlist?list=PLabc_-1&si=q", .youtube, false), ("https://www.deezer.com/en/album/302127", .deezer, true)] {
+            XCTAssertEqual(PlaylistLink.place(link)?.service, service, link)
+            XCTAssertEqual(PlaylistLink.place(link)?.album, album, link)
+        }
+        for link in ["https://evilspotify.com/playlist/\(id)", "https://open.spotify.com.evil.example/playlist/\(id)", "https://jiosaavn.com.evil.example/album/a/b", "https://music.amazon.com.evil.example/playlists/B0ABCDEF12"] { XCTAssertNil(PlaylistLink.place(link), link) }
+        XCTAssertEqual(PlaylistLink.link(in: "Listen: https://open.spotify.com/playlist/\(id)."), "https://open.spotify.com/playlist/\(id)")
+        XCTAssertEqual(PlaylistLink.plain("Rock &amp; Roll &#39;24"), "Rock & Roll '24")
+    }
+
+    /// Against the real services. One that turns this data centre away is named, and the rest still have to work.
+    func testLinksAreRead() async throws {
+        var worked = 0
+        for (link, least) in [("https://open.spotify.com/playlist/5Rrf7mqN8uus2AaQQQNdc1", 400), ("https://open.spotify.com/album/4yP0hdKOZPNshxUOjY0cZj", 14),
+            ("https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb", 40), ("https://music.amazon.in/user-playlists/a322b42ca2d04f40b5cab88dec96bcb7sune", 10),
+            ("https://www.deezer.com/en/album/302127", 10), ("https://music.youtube.com/playlist?list=PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj", 150)] {
+            do {
+                let list = try await PlaylistLink.read(link)
+                print("APPY link \(list.service) | \(list.name) | \(list.tracks.count) | cut \(list.cutShort) | \(list.tracks.last?.title ?? "") - \(list.tracks.last?.artist ?? "")")
+                XCTAssertGreaterThanOrEqual(list.tracks.count, least, link)
+                worked += 1
+            } catch { print("APPY link failed \(link): \(error.localizedDescription)") }
+        }
+        XCTAssertGreaterThanOrEqual(worked, 5)
+    }
+
+    func testMatcherAndUpdates() {
+        let matcher = SongMatcher()
+        let hits = [Hit(id: "live", title: "Blinding Lights (Live)", artist: "The Weeknd", seconds: 260), Hit(id: "cover", title: "Blinding Lights", artist: "Somebody Else", seconds: 201), Hit(id: "it", title: "Blinding Lights", artist: "The Weeknd", seconds: 200)]
+        XCTAssertEqual(matcher.pick(title: "Blinding Lights", artist: "The Weeknd", seconds: 200, hits: hits), "it")
+        XCTAssertEqual(matcher.pick(title: "\u{15e}\u{131}mar\u{131}k", artist: "Tarkan", seconds: 0, hits: [Hit(id: "t", title: "Simarik", artist: "Tarkan", seconds: 190)]), "t")
+        XCTAssertNil(matcher.pick(title: "Nothing Like It", artist: "Nobody", seconds: 100, hits: hits))
+        func release(_ tag: String, _ file: String, _ extra: String = "") -> String { "{\"tag_name\":\"\(tag)\",\"html_url\":\"https://github.com/a/b/releases/tag/\(tag)\",\"body\":\"- **New** [thing](https://x)\",\"assets\":[{\"name\":\"\(file)\"}]\(extra)}" }
+        let all = Data("[\(release("v1.10.0", "AppyMusic-1.10.0-iPhone.ipa")),\(release("v1.9.0", "AppyMusic-1.9.0-iPhone.ipa")),\(release("v2.0.0", "AppyMusic-2.0.0-Android.apk")),\(release("v3.0.0", "AppyMusic-3.0.0-iPhone.ipa", ",\"prerelease\":true"))]".utf8)
+        XCTAssertEqual(Updates.pick(all, "1.1.0")?.version, "1.10.0")
+        XCTAssertEqual(Updates.pick(all, "1.1.0")?.notes, ["New thing"])
+        XCTAssertNil(Updates.pick(all, "1.10.0"))
+    }
+
+    func testLocalOnlyContactsNothing() async throws {
+        Web.allow(false)
+        defer { Web.allow(true) }
+        for work: () async throws -> Void in [{ _ = try await YouTubeMusic.search("a") }, { _ = try await Archive.search("a b") }, { _ = try await PlaylistLink.read("https://www.deezer.com/en/album/302127") },
+            { _ = try await YouTubeMusic.address(Song(id: "yt:x", title: "", artist: "", album: "", duration: 0), light: false) }] {
+            do { try await work(); XCTFail("went online") } catch { XCTAssertTrue(error.localizedDescription.contains("Local Music Only"), error.localizedDescription) }
+        }
+    }
+
     /// A made-up session, checked against the formula worked out by hand; and it goes nowhere it should not.
     func testSessionStaysWhereItBelongs() {
         let session = GoogleSession(cookie: "A=1; SAPISID=abc/def; B=x=y", authUser: "0")

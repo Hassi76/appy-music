@@ -9,7 +9,7 @@ on:
         default: ''
   push:
     branches: [main, iphone]
-    paths: ['ios/**', '.github/workflows/ios.yml', 'android/app/src/main/cpp/analyzer/**', 'android/app/src/main/java/com/music/bitchord/playback/smart/**', 'android/app/src/main/java/com/halo/music/automix/**']
+    paths: ['ios/**', '.github/workflows/ios.yml', 'android/app/src/main/cpp/analyzer/**', 'android/app/src/main/java/com/music/bitchord/playback/smart/**', 'android/app/src/main/java/com/halo/music/automix/**', 'android/app/src/main/java/com/music/bitchord/data/sources/**']
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -37,7 +37,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ios/Vendor
-          key: vendor-${{ hashFiles('ios/fetch.sh', 'ios/engine/**', 'android/app/src/main/java/com/music/bitchord/playback/smart/**', 'android/app/src/main/java/com/halo/music/automix/**') }}
+          key: vendor-${{ hashFiles('ios/fetch.sh', 'ios/engine/**', 'android/app/src/main/java/com/music/bitchord/playback/smart/**', 'android/app/src/main/java/com/halo/music/automix/**', 'android/app/src/main/java/com/music/bitchord/data/sources/**') }}
       - if: steps.kept.outputs.cache-hit != 'true'
         uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
@@ -120,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [AppyTests, AppyUITests/TourTests/testMix, AppyUITests/TourTests/testWeb, AppyUITests/TourTests/testCustomise, AppyUITests/TourTests/testSignIn]
+        suite: [AppyTests, AppyUITests/TourTests/testMix, AppyUITests/TourTests/testWeb, AppyUITests/TourTests/testCustomise, AppyUITests/TourTests/testSignIn, AppyUITests/TourTests/testLink]
         # The Intel ones decide. Apple silicon is quicker and closer to a phone, but often none is free.
         mac: [macos-26-intel, macos-26]
     env:

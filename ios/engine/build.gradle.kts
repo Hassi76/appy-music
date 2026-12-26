@@ -7,6 +7,7 @@ plugins { id("org.jetbrains.kotlin.multiplatform") version "2.2.21" }
 val shared = tasks.register<Sync>("shared") {
     from("../../android/app/src/main/java") {
         listOf("TransitionPlanner", "TransitionPolicy", "LoopMix", "TrackAnalysis").forEach { include("com/music/bitchord/playback/smart/$it.kt") }
+        include("com/music/bitchord/data/sources/TrackMatcher.kt", "com/music/bitchord/data/model/Song.kt")
         listOf("MixRender", "BeatPhase").forEach { include("com/halo/music/automix/$it.kt") }
     }
     into(layout.buildDirectory.dir("shared"))

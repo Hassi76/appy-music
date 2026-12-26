@@ -243,7 +243,7 @@ import SwiftUI
     }
     /// Autoplay: more songs like the last one.
     private func extend() {
-        guard store.settings.autoplay, repeating == .off, !extending, offline == nil, let last = queue.last?.song else { return }
+        guard store.settings.autoplay, store.settings.online || queue.last?.song.isLocal == true, repeating == .off, !extending, offline == nil, let last = queue.last?.song else { return }
         extending = true
         Task {
             defer { extending = false }

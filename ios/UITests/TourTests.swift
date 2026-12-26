@@ -41,7 +41,9 @@ final class TourTests: XCTestCase {
         app.tabBars.buttons["Library"].tap()
         sleep(1)
         shot("02-library")
-        app.buttons.containing(.staticText, identifier: "First Light 124").firstMatch.tap()
+        // Home keeps its own copy of the song behind this page, so take the one a finger could reach.
+        let rows = app.buttons.containing(.staticText, identifier: "First Light 124").allElementsBoundByIndex
+        try XCTUnwrap(rows.first { $0.isHittable }, "the song cannot be tapped").tap()
         openPlayer()
         let elapsed = app.staticTexts["elapsed"], title = app.staticTexts["title"]
         let before = seconds(elapsed.label)
@@ -84,6 +86,29 @@ final class TourTests: XCTestCase {
         app.otherElements["scrubber"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         sleep(4)
         shot("11-lyrics")
+    }
+
+    /// A shared playlist, read, matched and saved.
+    func testLink() throws {
+        app.launch()
+        app.tabBars.buttons["Library"].tap()
+        app.buttons["Import From a Link"].firstMatch.tap()
+        let field = app.textFields["link"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 30))
+        shot("30-link")
+        field.tap()
+        field.typeText("https://open.spotify.com/album/4yP0hdKOZPNshxUOjY0cZj\n")
+        let bring = app.buttons["import"].firstMatch
+        XCTAssertTrue(bring.waitForExistence(timeout: 60), "the list was not read")
+        shot("31-link-read")
+        bring.tap()
+        let said = app.staticTexts["imported"].firstMatch
+        wait(said, "label BEGINSWITH 'Saved'", 240)
+        print("APPY import: \(said.label)")
+        shot("32-link-saved")
+        app.buttons["Open Playlist"].firstMatch.tap()
+        sleep(3)
+        shot("33-link-playlist")
     }
 
     /// As far as Google's own page: nobody's password belongs in a test.
@@ -141,7 +166,7 @@ final class TourTests: XCTestCase {
         sleep(3)
         shot("16b-icon-changed")
         if app.alerts.firstMatch.exists { app.alerts.buttons.firstMatch.tap() }
-        show(app.staticTexts["Version"].firstMatch, "17-foot")
+        show(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Website and Source'")).firstMatch, "17-foot")
         app.buttons["Done"].tap()
         app.tabBars.buttons["Library"].tap()
         app.buttons["Favourites"].firstMatch.tap()
