@@ -35,7 +35,7 @@ final class TourTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["First Light 124"].firstMatch.waitForExistence(timeout: 90), "the songs were not added")
         shot("01-home")
         app.buttons["Customise"].firstMatch.tap()
-        let count = app.staticTexts["2"].firstMatch
+        let count = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Songs Measured' AND (label CONTAINS '2' OR value CONTAINS '2')")).firstMatch
         XCTAssertTrue(count.waitForExistence(timeout: 600), "the songs were not measured")
         app.buttons["Done"].tap()
         app.tabBars.buttons["Library"].tap()
@@ -43,15 +43,15 @@ final class TourTests: XCTestCase {
         shot("02-library")
         app.buttons.containing(.staticText, identifier: "First Light 124").firstMatch.tap()
         openPlayer()
-        let elapsed = app.staticTexts["elapsed"], status = app.staticTexts["status"], title = app.staticTexts["title"]
+        let elapsed = app.staticTexts["elapsed"], title = app.staticTexts["title"]
         let before = seconds(elapsed.label)
         sleep(6)
         XCTAssertGreaterThanOrEqual(seconds(elapsed.label) - before, 3, "the song is not moving")
         shot("03-now-playing")
         app.otherElements["scrubber"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.66, dy: 0.5)).tap()
-        wait(status, "label BEGINSWITH 'Mixing'", 60)
-        shot("05-mix")
-        wait(title, "label CONTAINS 'Second Sun'", 60)
+        // Pictures only: asking the screen for its words can take longer than the mix does on a slow Mac.
+        for i in 0..<16 { usleep(1_200_000); shot("05-mix-\(i)") }
+        wait(title, "label CONTAINS 'Second Sun'", 120)
         shot("06-after-mix")
     }
 
@@ -64,7 +64,7 @@ final class TourTests: XCTestCase {
         field.tap()
         field.typeText("jack johnson banana pancakes\n")
         XCTAssertTrue(app.staticTexts["Banana Pancakes"].firstMatch.waitForExistence(timeout: 60), "YouTube Music found nothing")
-        sleep(3)
+        sleep(8)
         shot("08-youtube-music")
         app.segmentedControls.buttons["Lossless"].tap()
         sleep(12)

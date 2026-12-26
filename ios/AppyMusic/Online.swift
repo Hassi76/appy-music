@@ -157,9 +157,16 @@ enum YouTubeMusic {
         let parts = about.joined().components(separatedBy: " • ")
         let length = (time ?? parts.last ?? "").split(separator: ":").compactMap { Double($0) }.reduce(0) { $0 * 60 + $1 }
         guard length >= 30, length <= 1200 else { return nil }
-        let art = (find("thumbnail", in: thumbs).last?["thumbnails"] as? [JSON])?.last?["url"] as? String
+        let art = pictures(thumbs).last
         return Song(id: "yt:" + id, title: title, artist: parts.first ?? "YouTube Music", album: parts.count > 2 ? parts[1] : "", duration: length,
                     art: art?.replacingOccurrences(of: #"=w\d+-h\d+"#, with: "=w800-h800", options: .regularExpression))
+    }
+
+    /// The addresses in the first list of thumbnails, smallest first, however deeply it is wrapped.
+    private static func pictures(_ value: Any) -> [String] {
+        guard let object = value as? JSON else { return [] }
+        if let list = object["thumbnails"] as? [JSON] { return list.compactMap { $0["url"] as? String } }
+        return object.values.lazy.map(pictures).first { !$0.isEmpty } ?? []
     }
 
     static func search(_ query: String) async throws -> [Song] {
@@ -168,7 +175,7 @@ enum YouTubeMusic {
             guard let id = (item["playlistItemData"] as? JSON)?["videoId"] as? String else { return nil }
             let columns = (item["flexColumns"] as? [JSON] ?? []).map { runs(($0["musicResponsiveListItemFlexColumnRenderer"] as? JSON)?["text"]) }
             guard columns.count > 1 else { return nil }
-            return song(id, columns[0].joined(), columns[1], nil, ["thumbnail": item["thumbnail"] ?? [:]])
+            return song(id, columns[0].joined(), columns[1], nil, item["thumbnail"] ?? [:])
         }
     }
 
@@ -177,7 +184,7 @@ enum YouTubeMusic {
         let answer = try await ask("next", ["videoId": song.rest, "playlistId": "RDAMVM" + song.rest])
         return find("playlistPanelVideoRenderer", in: answer).compactMap { item in
             guard let id = item["videoId"] as? String, id != song.rest else { return nil }
-            return self.song(id, runs(item["title"]).joined(), runs(item["longBylineText"]), runs(item["lengthText"]).first, ["thumbnail": item["thumbnail"] ?? [:]])
+            return self.song(id, runs(item["title"]).joined(), runs(item["longBylineText"]), runs(item["lengthText"]).first, item["thumbnail"] ?? [:])
         }
     }
 

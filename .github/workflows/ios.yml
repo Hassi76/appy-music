@@ -157,7 +157,9 @@ jobs:
           for t in json.load(open('shots/manifest.json')):
               for a in t['attachments']:
                   n = a['suggestedHumanReadableName']
-                  os.rename('shots/' + a['exportedFileName'], 'shots/' + n.split('_')[0] + os.path.splitext(n)[1])
+                  n = n.split('_')[0] + os.path.splitext(n)[1]
+                  if n.endswith('.txt'): os.remove('shots/' + a['exportedFileName'])
+                  else: os.rename('shots/' + a['exportedFileName'], 'shots/' + n)
           P
       - uses: actions/upload-artifact@v4
         if: always()

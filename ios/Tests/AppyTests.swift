@@ -114,6 +114,7 @@ import XCTest
         XCTAssertTrue(live.contains { $0.title.localizedCaseInsensitiveContains("banana pancakes") })
         let songs = try await YouTubeMusic.search("daft punk instant crush")
         XCTAssertFalse(songs.isEmpty)
+        XCTAssertTrue(songs.allSatisfy { $0.art?.hasPrefix("https://") == true }, "covers are missing")
         print("APPY YouTube: \(songs.first.map { "\($0.title) | \($0.artist) | \($0.album) | \($0.duration)" } ?? "-")")
         let radio = try await YouTubeMusic.radio(songs[0])
         XCTAssertGreaterThan(radio.count, 5)
@@ -131,7 +132,13 @@ import XCTest
             print("APPY YouTube sound: \(Double(file.length) / file.fileFormat.sampleRate) s, \(file.fileFormat)")
             XCTAssertGreaterThan(Double(file.length) / file.fileFormat.sampleRate, 300)
         } catch {
-            print("APPY YouTube sound refused: \(error)")
+            var request = URLRequest(url: URL(string: "https://www.youtube.com/watch?v=\(song.rest)&hl=en")!)
+            request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+            let page = String(decoding: try await URLSession.shared.data(for: request).0, as: UTF8.self)
+            let why = page.range(of: "\"playabilityStatus\":").map { String(page[$0.lowerBound...].prefix(230)) } ?? "no answer in \(page.count) characters"
+            print("APPY YouTube sound refused: \(error). YouTube says: \(why)")
+            // Only YouTube turning this machine away excuses it. If it would have played here, the app is at fault.
+            XCTAssertFalse(why.contains("\"status\":\"OK\""), "YouTube was willing, and the app could not play it")
             throw XCTSkip("YouTube refused this machine: \(error.localizedDescription)")
         }
     }

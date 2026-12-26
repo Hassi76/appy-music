@@ -1,4 +1,5 @@
 import AVKit
+import CoreImage
 import MediaPlayer
 import SwiftUI
 
@@ -124,17 +125,17 @@ struct Backdrop: View {
             default:
                 Group {
                     if let image {
-                        // Tiny on purpose: it is about to be blurred beyond recognition, and a small picture blurs for free.
+                        // Blurred once, when it was made, so drawing it costs next to nothing however it moves.
                         TimelineView(.animation(minimumInterval: 1 / 20, paused: !store.settings.movingBackdrop)) { time in
                             let t = store.settings.movingBackdrop ? time.date.timeIntervalSinceReferenceDate : 0
                             GeometryReader { g in
                                 let side = max(g.size.width, g.size.height)
                                 ZStack {
-                                    Image(uiImage: image).resizable().frame(width: side * 1.6, height: side * 1.6).rotationEffect(.degrees(t * 2.2))
-                                    Image(uiImage: image).resizable().frame(width: side, height: side).rotationEffect(.degrees(120 - t * 3.1)).offset(x: side * 0.3, y: side * 0.25).opacity(0.6)
+                                    Image(uiImage: image).resizable().interpolation(.high).frame(width: side * 1.7, height: side * 1.7).rotationEffect(.degrees(t * 2.2))
+                                    Image(uiImage: image).resizable().interpolation(.high).frame(width: side * 1.7, height: side * 1.7).rotationEffect(.degrees(120 - t * 3.1)).opacity(0.5)
                                 }.position(x: g.size.width / 2, y: g.size.height / 2)
                             }
-                        }.blur(radius: 60, opaque: true).saturation(1.5)
+                        }
                     } else { LinearGradient(colors: Cover.colours(song), startPoint: .topLeading, endPoint: .bottomTrailing) }
                 }.overlay(.black.opacity(0.42))
             }
@@ -142,9 +143,17 @@ struct Backdrop: View {
         .animation(.smooth(duration: 1), value: image)
         .task(id: song?.id) {
             guard let song else { return }
-            image = await Covers.load(song, store.settings.servers)?.byPreparingThumbnail(ofSize: CGSize(width: 24, height: 24))
+            image = await Covers.load(song, store.settings.servers).flatMap(Backdrop.blurred)
             tone = image.flatMap(Backdrop.average) ?? Cover.colours(song)[1]
         }
+    }
+    /// A small, heavily blurred, richer copy, with its edges carried outwards so none of them show.
+    static func blurred(_ image: UIImage) -> UIImage? {
+        guard let cg = image.cgImage else { return nil }
+        let from = CIImage(cgImage: cg), size = 160.0
+        let small = from.transformed(by: CGAffineTransform(scaleX: size / from.extent.width, y: size / from.extent.height))
+        let soft = small.clampedToExtent().applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 22]).applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.5])
+        return CIContext().createCGImage(soft, from: CGRect(x: 0, y: 0, width: size, height: size)).map { UIImage(cgImage: $0) }
     }
     static func average(_ image: UIImage) -> Color? {
         guard let cg = image.cgImage else { return nil }
