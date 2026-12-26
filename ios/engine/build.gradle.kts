@@ -1,6 +1,7 @@
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
 
-plugins { id("org.jetbrains.kotlin.multiplatform") version "2.4.10" }
+// 2.2 is the last Kotlin that also builds on, and for, Intel Macs without complaint.
+plugins { id("org.jetbrains.kotlin.multiplatform") version "2.2.21" }
 
 // The mixing brain is not copied: it is compiled from the Android app's own files.
 val shared = tasks.register<Sync>("shared") {
@@ -13,7 +14,7 @@ val shared = tasks.register<Sync>("shared") {
 
 kotlin {
     val bundle = XCFramework("AppyEngine")
-    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+    listOf(iosArm64(), iosSimulatorArm64(), iosX64()).forEach { target ->
         target.binaries.framework {
             baseName = "AppyEngine"
             isStatic = true

@@ -19,8 +19,8 @@ permissions:
   contents: read
 
 env:
-  # The newest iPhone kit on these Macs, for Liquid Glass.
-  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+  # Intel Macs, because GitHub often has no Apple silicon ones free. The iPhone file is the same either way.
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
 defaults:
   run:
@@ -29,7 +29,7 @@ defaults:
 jobs:
   # The mixing engine it shares with Android. Kept between runs until its own files change.
   engine:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +52,7 @@ jobs:
 
   build:
     needs: engine
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -66,9 +66,9 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          if [ ${{ matrix.for }} = simulator ]; then WHAT=build-for-testing; TO='generic/platform=iOS Simulator'; else WHAT=build; TO='generic/platform=iOS'; fi
+          if [ ${{ matrix.for }} = simulator ]; then WHAT=build-for-testing; TO='generic/platform=iOS Simulator'; ARCH=$(uname -m); else WHAT=build; TO='generic/platform=iOS'; ARCH=arm64; fi
           xcodebuild $WHAT -project AppyMusic.xcodeproj -scheme AppyMusic -configuration Release -destination "$TO" -derivedDataPath DerivedData \
-            -skipPackagePluginValidation -skipMacroValidation ENABLE_TESTABILITY=YES CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
+            -skipPackagePluginValidation -skipMacroValidation ENABLE_TESTABILITY=YES ARCHS=$ARCH CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
             || { grep -E 'error:|fatal|Undefined|ld: |BUILD' build.log | sort -u | cut -c1-400 | head -80; exit 1; }
           tail -2 build.log
       - if: matrix.for == 'simulator'
@@ -88,7 +88,7 @@ jobs:
 
   test:
     needs: build
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 40
     strategy:
       fail-fast: false
