@@ -3,6 +3,9 @@ import AppyEngine
 import XCTest
 @testable import AppyMusic
 
+/// The shared matcher has a Song of its own.
+private typealias Song = AppyMusic.Song
+
 /// Runs the real analyser, models and mixer on the simulator, rendering to a file instead of a speaker.
 @MainActor final class AppyTests: XCTestCase {
     private var seed: URL { URL(filePath: ProcessInfo.processInfo.environment["APPY_SEED"] ?? "/tmp/appy-songs") }
