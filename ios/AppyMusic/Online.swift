@@ -176,7 +176,11 @@ enum YouTubeMusic {
     private static func pictures(_ value: Any) -> [String] {
         guard let object = value as? JSON else { return [] }
         if let list = object["thumbnails"] as? [JSON] { return list.compactMap { $0["url"] as? String } }
-        return object.values.lazy.map(pictures).first { !$0.isEmpty } ?? []
+        for (_, inner) in object {
+            let found = pictures(inner)
+            if !found.isEmpty { return found }
+        }
+        return []
     }
 
     static func search(_ query: String) async throws -> [Song] {
@@ -206,26 +210,34 @@ enum YouTubeMusic {
         if let id = (go?["watchEndpoint"] as? JSON)?["videoId"] as? String {
             let who = about.joined().components(separatedBy: " • ").first { $0 != "Song" && $0 != "Video" } ?? ""
             let song = Song(id: "yt:" + id, title: title, artist: who, album: "", duration: 0, art: art)
-            return .init(id: id, title: title, subtitle: who, art: art, song: song, browse: nil)
+            return Shelf.Tile(id: id, title: title, subtitle: who, art: art, song: song, browse: nil)
         }
         // Artist and podcast pages have no list of songs to open.
         guard let id = (go?["browseEndpoint"] as? JSON)?["browseId"] as? String, id.hasPrefix("VL") || id.hasPrefix("MPRE") else { return nil }
-        return .init(id: id, title: title, subtitle: about.joined(), art: art, song: nil, browse: id)
+        return Shelf.Tile(id: id, title: title, subtitle: about.joined(), art: art, song: nil, browse: id)
     }
 
     /// The listener's own home feed.
     static func home() async throws -> [Shelf] {
-        find("musicCarouselShelfRenderer", in: try await ask("browse", ["browseId": "FEmusic_home"], mine: true)).compactMap { shelf in
-            let title = find("title", in: shelf["header"] ?? [:]).first.map { runs($0).joined() } ?? ""
-            var seen = Set<String>()
-            let tiles = (shelf["contents"] as? [JSON] ?? []).compactMap { ($0["musicTwoRowItemRenderer"] as? JSON).flatMap(tile) }.filter { seen.insert($0.id).inserted }
-            return tiles.isEmpty || title.isEmpty ? nil : Shelf(title: title, tiles: tiles)
+        let page = try await ask("browse", ["browseId": "FEmusic_home"], mine: true)
+        var shelves: [Shelf] = []
+        for shelf in find("musicCarouselShelfRenderer", in: page) {
+            guard let head = find("title", in: shelf["header"] ?? [:]).first else { continue }
+            let title = runs(head).joined()
+            var seen = Set<String>(), tiles: [Shelf.Tile] = []
+            for entry in shelf["contents"] as? [JSON] ?? [] {
+                if let node = entry["musicTwoRowItemRenderer"] as? JSON, let tile = tile(node), seen.insert(tile.id).inserted { tiles.append(tile) }
+            }
+            if !tiles.isEmpty, !title.isEmpty, !shelves.contains(where: { $0.title == title }) { shelves.append(Shelf(title: title, tiles: tiles)) }
         }
+        return shelves
     }
 
     static func playlists() async throws -> [Shelf.Tile] {
         let own = find("musicTwoRowItemRenderer", in: try await ask("browse", ["browseId": "FEmusic_liked_playlists"], mine: true)).compactMap(tile)
-        return [.init(id: "VLLM", title: "Liked Music", subtitle: "Songs you liked on YouTube Music", art: nil, song: nil, browse: "VLLM")] + own.filter { $0.id.hasPrefix("VL") && $0.id != "VLLM" }
+        var lists: [Shelf.Tile] = [Shelf.Tile(id: "VLLM", title: "Liked Music", subtitle: "Songs you liked on YouTube Music", art: nil, song: nil, browse: "VLLM")]
+        for list in own where list.id.hasPrefix("VL") && list.id != "VLLM" { lists.append(list) }
+        return lists
     }
 
     /// Every song of a playlist or album, a page at a time.

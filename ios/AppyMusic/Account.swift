@@ -11,10 +11,13 @@ struct GoogleSession: Codable, Equatable {
 
     /// Google's own scheme for its web pages: a dated hash of one cookie, so the cookie proves itself.
     func signature(_ origin: String) -> String? {
-        let jar = Dictionary(cookie.components(separatedBy: "; ").compactMap { pair -> (String, String)? in
-            pair.firstIndex(of: "=").map { (String(pair[..<$0]), String(pair[pair.index(after: $0)...])) }
-        }) { a, _ in a }
-        guard let sid = ["SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID"].lazy.compactMap({ jar[$0] }).first(where: { !$0.isEmpty }) else { return nil }
+        var jar: [String: String] = [:]
+        for pair in cookie.components(separatedBy: "; ") {
+            if let at = pair.firstIndex(of: "=") { jar[String(pair[..<at])] = String(pair[pair.index(after: at)...]) }
+        }
+        var sid = ""
+        for name in ["SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID"] where sid.isEmpty { sid = jar[name] ?? "" }
+        if sid.isEmpty { return nil }
         let now = Int(Date.now.timeIntervalSince1970)
         let hash = Insecure.SHA1.hash(data: Data("\(now) \(sid) \(origin)".utf8)).map { String(format: "%02x", $0) }.joined()
         return "SAPISIDHASH \(now)_\(hash)"
@@ -76,7 +79,11 @@ final class SignedPlayer: URLProtocol, @unchecked Sendable {
         if request.httpBody == nil, let stream = request.httpBodyStream {
             var body = Data(), part = [UInt8](repeating: 0, count: 16_384)
             stream.open()
-            while case let n = stream.read(&part, maxLength: part.count), n > 0 { body.append(contentsOf: part[..<n]) }
+            while true {
+                let count = stream.read(&part, maxLength: part.count)
+                if count <= 0 { break }
+                body.append(contentsOf: part[0..<count])
+            }
             stream.close()
             request.httpBody = body
         }
@@ -144,9 +151,13 @@ struct SignIn: View {
                 """
                 let seen = try? await view.callAsyncJavaScript(probe, contentWorld: .page) as? [String: Any]
                 if let seen, seen["in"] as? String == "true" {
-                    let cookies = await view.configuration.websiteDataStore.httpCookieStore.allCookies()
-                        .filter { "music.youtube.com".hasSuffix($0.domain.hasPrefix(".") ? String($0.domain.dropFirst()) : $0.domain) }
-                        .map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+                    let all: [HTTPCookie] = await view.configuration.websiteDataStore.httpCookieStore.allCookies()
+                    var pairs: [String] = []
+                    for cookie in all {
+                        let domain = cookie.domain.hasPrefix(".") ? String(cookie.domain.dropFirst()) : cookie.domain
+                        if domain == "youtube.com" || domain == "music.youtube.com" { pairs.append("\(cookie.name)=\(cookie.value)") }
+                    }
+                    let cookies = pairs.joined(separator: "; ")
                     let session = GoogleSession(cookie: cookies, pageId: seen["pageId"] as? String, dataSyncId: seen["dataSyncId"] as? String,
                                                 visitorData: seen["visitorData"] as? String, clientVersion: seen["version"] as? String, authUser: seen["authUser"] as? String ?? "0")
                     if session.signature("") != nil { found = session; return }
