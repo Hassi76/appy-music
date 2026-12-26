@@ -17,4 +17,11 @@ Appy Music is free software under the GNU General Public License v3.0. See [LICE
 | Beat and vocal models | Beat This! and open-unmix | MIT |
 | Typeface | Inter | OFL-1.1 |
 
+**ios/** is its own app. Its Automix engine is compiled from the files in **android/**, under the same licences, and it adds:
+
+| Part | From | Licence |
+|---|---|---|
+| YouTube Music sound | [YouTubeKit](https://github.com/alexeichhorn/YouTubeKit), Alexander Eichhorn | MIT |
+| Running the beat and vocal models | [ONNX Runtime](https://github.com/microsoft/onnxruntime), Microsoft | MIT |
+
 Parts under the AGPL-3.0 are combined with GPL-3.0 code as section 13 of both licences allows, and stay under the AGPL-3.0.

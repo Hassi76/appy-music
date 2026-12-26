@@ -96,8 +96,12 @@ final class TourTests: XCTestCase {
         button.tap()
         XCTAssertTrue(app.webViews.textFields.firstMatch.waitForExistence(timeout: 120), "Google's page did not open")
         XCTAssertTrue(app.staticTexts["accounts.google.com"].firstMatch.exists)
-        sleep(2)
-        shot("20-google")
+        for i in 0..<4 { sleep(8); shot("20-google-\(i)") }
+        // The page has to answer, not only exist: focus the field and see the keyboard come up.
+        app.webViews.textFields.firstMatch.tap()
+        sleep(5)
+        shot("21-google-typing")
+        print("APPY sign-in page: \(app.webViews.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label))")
     }
 
     func testCustomise() throws {

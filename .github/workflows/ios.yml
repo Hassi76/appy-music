@@ -114,7 +114,7 @@ jobs:
     needs: simulator
     runs-on: ${{ matrix.mac }}
     continue-on-error: ${{ matrix.mac == 'macos-26' }}
-    timeout-minutes: 40
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -139,12 +139,14 @@ jobs:
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
           xcrun simctl ui "$UDID" appearance dark
       - name: Use it
-        timeout-minutes: 22
+        timeout-minutes: 30
         run: |
           xcrun simctl spawn "$UDID" log stream --level info --predicate 'subsystem == "com.appy.music"' --style compact > app.log 2>&1 &
           set +e
-          xcodebuild test-without-building -xctestrun "$(ls Products/*.xctestrun)" -destination "id=$UDID" -only-testing:${{ matrix.suite }} -resultBundlePath Tests.xcresult > test.log 2>&1
-          CODE=$?
+          use() { rm -rf Tests.xcresult; xcodebuild test-without-building -xctestrun "$(ls Products/*.xctestrun)" -destination "id=$UDID" -only-testing:${{ matrix.suite }} -resultBundlePath Tests.xcresult > test.log 2>&1; }
+          use; CODE=$?
+          # A cold simulator sometimes never lets the test helper in. That is not the app's doing, and only that is tried again.
+          if [ $CODE != 0 ] && grep -qE 'Timed out waiting for AX loaded|failed to initialize for UI testing' test.log; then echo "The simulator was not ready; once more"; use; CODE=$?; fi
           grep -E "APPY|error:|Test Case.*(passed|failed|skipped)|TEST " test.log | cut -c1-400
           echo "--- what the app said"; grep -v Filtering app.log | cut -c1-260 | tail -60
           exit $CODE
