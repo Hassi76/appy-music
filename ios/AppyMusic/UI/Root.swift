@@ -81,7 +81,7 @@ struct Home: View {
                     if most.count > 2 { shelf("On Repeat", most) }
                     if !store.data.liked.isEmpty { shelf("Favourites", store.data.liked) }
                     if !library.songs.isEmpty { shelf("On This iPhone", library.songs) }
-                    ForEach(feed) { shelf in tiles(shelf) }
+                    ForEach(feed) { shelf in FeedShelf(shelf: shelf) }
                     if store.settings.archive {
                         VStack(alignment: .leading, spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -111,25 +111,6 @@ struct Home: View {
         }
     }
 
-    private func tiles(_ shelf: YouTubeMusic.Shelf) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(shelf.title).font(.title2.bold()).padding(.horizontal, 20)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach(shelf.tiles) { tile in
-                        let card = VStack(alignment: .leading, spacing: 3) {
-                            Cover(song: tile.face, corner: 12).frame(width: 150).padding(.bottom, 4)
-                            Text(tile.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                            Text(tile.subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                        }.frame(width: 150, alignment: .leading)
-                        if let song = tile.song { Button { player.radio(song) } label: { card }.buttonStyle(.plain).contextMenu { SongMenu(song: song) } }
-                        else { NavigationLink { YouTubePage(tile: tile) } label: { card }.buttonStyle(.plain) }
-                    }
-                }.padding(.horizontal, 20)
-            }
-        }
-    }
-
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Bring your music").font(.title2.bold())
@@ -155,6 +136,40 @@ struct Home: View {
                 }.padding(.horizontal, 20)
             }
         }
+    }
+}
+
+/// One row of the listener's YouTube Music home feed.
+struct FeedShelf: View {
+    let shelf: YouTubeMusic.Shelf
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(shelf.title).font(.title2.bold()).padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(shelf.tiles) { tile in FeedTile(tile: tile) }
+                }.padding(.horizontal, 20)
+            }
+        }
+    }
+}
+
+struct FeedTile: View {
+    let tile: YouTubeMusic.Shelf.Tile
+    @Environment(Player.self) private var player
+    var body: some View {
+        if let song = tile.song {
+            Button { player.radio(song) } label: { card }.buttonStyle(.plain).contextMenu { SongMenu(song: song) }
+        } else {
+            NavigationLink { YouTubePage(tile: tile) } label: { card }.buttonStyle(.plain)
+        }
+    }
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Cover(song: tile.face, corner: 12).frame(width: 150).padding(.bottom, 4)
+            Text(tile.title).font(.subheadline.weight(.medium)).lineLimit(1)
+            Text(tile.subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+        }.frame(width: 150, alignment: .leading)
     }
 }
 
