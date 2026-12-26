@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Hassi76/appy-music/releases/latest"><b>Download Appy Music 1.0.0</b></a> · <a href="https://hassi76.github.io/appy-music/"><b>Website</b></a>
+  <a href="https://github.com/Velqoradevs/appy-music/releases/latest"><b>Download Appy Music 1.0.0</b></a> · <a href="https://velqoradevs.github.io/appy-music/"><b>Website</b></a>
 </p>
 
 ## Screenshots
@@ -30,7 +30,7 @@
 
 ## Download
 
-Everything is on the [releases page](https://github.com/Hassi76/appy-music/releases/latest).
+Everything is on the [releases page](https://github.com/Velqoradevs/appy-music/releases/latest).
 
 | Your device | File | To install |
 |---|---|---|
@@ -43,7 +43,7 @@ Everything is on the [releases page](https://github.com/Hassi76/appy-music/relea
 | **Linux**, any system | `AppyMusic-1.0.0-Linux.AppImage` | Allow it to run (Properties, Permissions, or `chmod +x`), then open it. |
 | **Linux**, without packages | `AppyMusic-1.0.0-Linux.tar.gz` | Unpack it and run `appy-music`. |
 
-The Android and Windows apps have been run on real devices. The Linux packages are installed and started automatically on Ubuntu 24.04 and on KDE neon's own packages, on X11 and Wayland, before they are published. The macOS app was put together on Windows and has **not been run yet**, so please [open an issue](https://github.com/Hassi76/appy-music/issues) if it does not start. There is no iPhone version.
+The Android and Windows apps have been run on real devices. The Linux packages are installed and started automatically on Ubuntu 24.04 and on KDE neon's own packages, on X11 and Wayland, before they are published. The macOS app was put together on Windows and has **not been run yet**, so please [open an issue](https://github.com/Velqoradevs/appy-music/issues) if it does not start. There is no iPhone version.
 
 ## What it does
 

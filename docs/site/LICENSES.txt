@@ -1,0 +1,7 @@
+Used by this website
+
+GSAP and ScrollTrigger, GreenSock: standard "no charge" licence, https://gsap.com/standard-license
+Smooothy, Federico Valla: MIT, see smooothy-LICENSE.txt
+Archivo, The Archivo Project Authors: SIL Open Font License 1.1, see archivo-LICENSE.txt
+song-one.mp3: excerpt of "Funky Chunk", Kevin MacLeod (incompetech.com), CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+song-two.mp3: excerpt of "Miami Viceroy", Kevin MacLeod (incompetech.com), CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
