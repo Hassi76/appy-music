@@ -30,7 +30,7 @@ jobs:
   # The mixing engine it shares with Android. Kept between runs until its own files change.
   engine:
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - id: kept
@@ -50,46 +50,70 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: vendor, path: ios/vendor.tar, retention-days: 3 }
 
-  build:
+  simulator:
     needs: engine
     runs-on: macos-26-intel
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        for: [simulator, iphone]
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: vendor, path: ios }
-      - run: tar -xf vendor.tar && (which xcodegen || brew install -q xcodegen) && xcodegen generate
+      # Not from Homebrew, which compiles it for the better part of ten minutes on these Macs.
+      - timeout-minutes: 3
+        run: |
+          tar -xf vendor.tar
+          curl -fsSL --retry 4 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/xcodegen.zip" | shasum -a 256 -c
+          unzip -q /tmp/xcodegen.zip -d /tmp && /tmp/xcodegen/bin/xcodegen generate
       - name: Build
+        timeout-minutes: 15
         run: |
           set -o pipefail
-          if [ ${{ matrix.for }} = simulator ]; then WHAT=build-for-testing; TO='generic/platform=iOS Simulator'; ARCH=$(uname -m); else WHAT=build; TO='generic/platform=iOS'; ARCH=arm64; fi
+          WHAT=build-for-testing; TO='generic/platform=iOS Simulator'; ARCH=$(uname -m)
           xcodebuild $WHAT -project AppyMusic.xcodeproj -scheme AppyMusic -configuration Release -destination "$TO" -derivedDataPath DerivedData \
             -skipPackagePluginValidation -skipMacroValidation ENABLE_TESTABILITY=YES ARCHS=$ARCH CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
             || { grep -E 'error:|fatal|Undefined|ld: |BUILD' build.log | sort -u | cut -c1-400 | head -80; exit 1; }
           tail -2 build.log
-      - if: matrix.for == 'simulator'
-        run: tar -czf products.tgz -C DerivedData/Build Products
-      - if: matrix.for == 'simulator'
-        uses: actions/upload-artifact@v4
+      - run: tar -czf products.tgz -C DerivedData/Build Products
+      - uses: actions/upload-artifact@v4
         with: { name: products, path: ios/products.tgz, compression-level: 0, retention-days: 3 }
-      - if: matrix.for == 'iphone'
+
+  device:
+    needs: engine
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: vendor, path: ios }
+      # Not from Homebrew, which compiles it for the better part of ten minutes on these Macs.
+      - timeout-minutes: 3
         run: |
+          tar -xf vendor.tar
+          curl -fsSL --retry 4 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/xcodegen.zip" | shasum -a 256 -c
+          unzip -q /tmp/xcodegen.zip -d /tmp && /tmp/xcodegen/bin/xcodegen generate
+      - name: Build
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          WHAT=build; TO='generic/platform=iOS'; ARCH=arm64
+          xcodebuild $WHAT -project AppyMusic.xcodeproj -scheme AppyMusic -configuration Release -destination "$TO" -derivedDataPath DerivedData \
+            -skipPackagePluginValidation -skipMacroValidation ENABLE_TESTABILITY=YES ARCHS=$ARCH CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
+            || { grep -E 'error:|fatal|Undefined|ld: |BUILD' build.log | sort -u | cut -c1-400 | head -80; exit 1; }
+          tail -2 build.log
+      - run: |
           mkdir -p Payload && cp -R DerivedData/Build/Products/Release-iphoneos/AppyMusic.app Payload/
           VERSION=$(plutil -extract CFBundleShortVersionString raw Payload/AppyMusic.app/Info.plist)
           zip -qry "AppyMusic-$VERSION-iPhone.ipa" Payload
           ls -la *.ipa; lipo -info Payload/AppyMusic.app/AppyMusic; plutil -p Payload/AppyMusic.app/Info.plist | grep -E 'Minimum|Version|Identifier'
-      - if: matrix.for == 'iphone'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with: { name: iphone, path: ios/*.ipa, compression-level: 0 }
 
   test:
-    needs: build
+    needs: simulator
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -112,6 +136,7 @@ jobs:
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
           xcrun simctl ui "$UDID" appearance dark
       - name: Use it
+        timeout-minutes: 18
         run: |
           xcrun simctl spawn "$UDID" log stream --level info --predicate 'subsystem == "com.appy.music"' --style compact > app.log 2>&1 &
           set +e
@@ -140,7 +165,7 @@ jobs:
   # Only what has just been used above goes out.
   publish:
     if: inputs.release != ''
-    needs: [build, test]
+    needs: [device, test]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
