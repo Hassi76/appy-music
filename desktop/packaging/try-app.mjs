@@ -50,11 +50,12 @@ try {
   const picture = async (name) => writeFileSync(join(out, `${name}.png`), Buffer.from((await call('Page.captureScreenshot')).data, 'base64'));
   const until = async (what, expression) => {
     for (let i = 0; i < 40; i++) {
-      if (await run(expression)) return console.log('ok:', what);
+      // A page that is still loading has nothing to ask yet.
+      if (await run(expression).catch(() => false)) return console.log('ok:', what);
       await wait(500);
     }
     await picture('failed');
-    throw new Error(`never happened: ${what}\n${(await run('document.body.innerText')).slice(0, 600)}`);
+    throw new Error(`never happened: ${what}\n${(await run('document.body.innerText').catch(String)).slice(0, 600)}`);
   };
 
   await until('the sidebar is there', `document.body.innerText.includes('Import From a Link')`);
