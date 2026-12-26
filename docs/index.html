@@ -1,47 +1,120 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="oil">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Appy Music: free music player with Automix for Android and Windows</title>
 <meta name="description" content="Appy Music is a free, open source music player that beat-matches one song into the next. Plays your files, YouTube Music and free FLAC on Android, Windows, macOS and Linux.">
-<link rel="canonical" href="https://hassi76.github.io/appy-music/">
+<link rel="canonical" href="https://velqoradevs.github.io/appy-music/">
 <link rel="icon" href="favicon.png">
 <meta name="theme-color" content="#020308">
-<meta property="og:type" content="website"><meta property="og:site_name" content="Appy Music"><meta property="og:title" content="Appy Music: free music player with Automix for Android and Windows"><meta property="og:description" content="Appy Music is a free, open source music player that beat-matches one song into the next. Plays your files, YouTube Music and free FLAC on Android, Windows, macOS and Linux."><meta property="og:url" content="https://hassi76.github.io/appy-music/"><meta property="og:image" content="https://hassi76.github.io/appy-music/social-preview.png">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Appy Music"><meta property="og:title" content="Appy Music: free music player with Automix for Android and Windows"><meta property="og:description" content="Appy Music is a free, open source music player that beat-matches one song into the next. Plays your files, YouTube Music and free FLAC on Android, Windows, macOS and Linux."><meta property="og:url" content="https://velqoradevs.github.io/appy-music/"><meta property="og:image" content="https://velqoradevs.github.io/appy-music/social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Appy Music", "url": "https://hassi76.github.io/appy-music/", "image": "https://hassi76.github.io/appy-music/social-preview.png", "screenshot": "https://hassi76.github.io/appy-music/android-player.png", "description": "Appy Music is a free, open source music player that beat-matches one song into the next. Plays your files, YouTube Music and free FLAC on Android, Windows, macOS and Linux.", "applicationCategory": "MultimediaApplication", "operatingSystem": "Android 10+, Windows 10+, macOS, Linux", "softwareVersion": "1.0.0", "downloadUrl": "https://github.com/Hassi76/appy-music/releases/latest", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, {"@context": "https://schema.org", "@type": "WebSite", "name": "Appy Music", "url": "https://hassi76.github.io/appy-music/"}]</script>
-<style>
-:root{--bg:#020308;--card:#101219;--line:#262a36;--text:#f0f3f8;--dim:#a6aebf}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main,footer{max-width:1080px;margin:auto;padding:0 20px}img{max-width:100%;height:auto;display:block}a{color:#7cc7ff}
-.banner{width:100%;max-width:1600px;margin:auto}h1{font-size:clamp(30px,5vw,50px);line-height:1.12;letter-spacing:-.03em;margin:34px 0 14px;max-width:18em}h2{font-size:28px;letter-spacing:-.02em;margin:64px 0 18px}h3{margin:0 0 4px;font-size:18px}p{color:var(--dim);max-width:44em}
-.go{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0}.go a{padding:13px 24px;border-radius:999px;border:1px solid var(--line);color:var(--text);text-decoration:none;font-weight:600}.go a:first-child{background:#fff;color:#000}a:focus-visible,summary:focus-visible{outline:3px solid #7cc7ff;outline-offset:3px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px}.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;color:var(--text);text-decoration:none}.card p{margin:0}a.card:hover{border-color:#7cc7ff}
-.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:22px}figure{margin:0}figcaption{color:var(--dim);text-align:center;margin-top:8px;font-size:15px}
-details{border-bottom:1px solid var(--line);padding:14px 0}summary{cursor:pointer;font-weight:600}footer{color:var(--dim);font-size:15px;padding-top:50px;padding-bottom:50px}
-</style>
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Appy Music", "url": "https://velqoradevs.github.io/appy-music/", "image": "https://velqoradevs.github.io/appy-music/social-preview.png", "screenshot": "https://velqoradevs.github.io/appy-music/android-player.png", "description": "Appy Music is a free, open source music player that beat-matches one song into the next. Plays your files, YouTube Music and free FLAC on Android, Windows, macOS and Linux.", "applicationCategory": "MultimediaApplication", "operatingSystem": "Android 10+, Windows 10+, macOS, Linux", "softwareVersion": "1.0.0", "downloadUrl": "https://github.com/Velqoradevs/appy-music/releases/latest", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, {"@context": "https://schema.org", "@type": "WebSite", "name": "Appy Music", "url": "https://velqoradevs.github.io/appy-music/"}]</script>
+<link rel="preload" href="site/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site/style.css">
+<script>document.documentElement.classList.add('js');try{var t=localStorage.getItem('appy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
-<img class="banner" src="banner.webp" width="1600" height="560" alt="Appy Music, for Android, Windows, macOS and Linux" fetchpriority="high">
-<main>
-<h1>Appy Music, the free music player that mixes like a DJ</h1>
-<p>An open source player for Android, Windows, macOS and Linux. Its Automix lines up the beat of one song with the next, across your own files, YouTube Music and free lossless recordings.</p>
-<div class="go"><a href="https://github.com/Hassi76/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-Android.apk">Download for Android</a><a href="https://github.com/Hassi76/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-Windows.exe">Download for Windows</a><a href="https://github.com/Hassi76/appy-music">See the code on GitHub</a></div>
-<h2>What it does</h2>
-<div class="grid"><div class="card"><h3>Automix</h3><p>Finds the tempo, beat, key and vocals on your own device, then blends one song into the next.</p></div><div class="card"><h3>Your music and YouTube Music</h3><p>Play the files you have, or search YouTube Music and sign in for your playlists.</p></div><div class="card"><h3>Lossless built in</h3><p>Free FLAC concerts and netlabel releases from the Internet Archive, with nothing to set up.</p></div><div class="card"><h3>Lyrics that follow along</h3><p>Word by word where a provider has the timing, line by line where it does not.</p></div><div class="card"><h3>Liquid glass</h3><p>Bars and buttons that bend what is behind them. Switch it off and everything turns solid.</p></div><div class="card"><h3>Made to be changed</h3><p>Icons, colours, tab bars, sound quality, equaliser and more.</p></div></div>
-<h2>On Android</h2>
-<div class="shots"><figure><img src="android-player.webp" width="540" height="1133" loading="lazy" alt="Appy Music on Android: Now playing screen with a live FLAC recording"><figcaption>Now playing</figcaption></figure><figure><img src="android-lossless.webp" width="540" height="1133" loading="lazy" alt="Appy Music on Android: Search results from the built-in free lossless source"><figcaption>Free lossless, built in</figcaption></figure><figure><img src="android-icons.webp" width="540" height="1133" loading="lazy" alt="Appy Music on Android: Twelve app icons to choose from"><figcaption>Twelve icons</figcaption></figure><figure><img src="android-effects.webp" width="540" height="1133" loading="lazy" alt="Appy Music on Android: On and off switches for heavy visual effects"><figcaption>Switches for heavy effects</figcaption></figure><figure><img src="android-quality.webp" width="540" height="1133" loading="lazy" alt="Appy Music on Android: Sound quality settings for Wi-Fi, mobile data and downloads"><figcaption>Sound quality</figcaption></figure><figure><img src="android-colours.webp" width="540" height="1133" loading="lazy" alt="Appy Music on Android: Theme and accent colour editor"><figcaption>Your own colours</figcaption></figure></div>
-<h2>On Windows</h2>
-<img src="windows-home.webp" width="1280" height="820" loading="lazy" alt="Appy Music on Windows showing the home page">
-<h2>On Linux</h2>
-<img src="linux-home.webp" width="1280" height="820" loading="lazy" alt="Appy Music running on KDE neon">
-<h2 id="download">Download Appy Music 1.0.0</h2>
-<div class="grid"><a class="card" href="https://github.com/Hassi76/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-Android.apk"><h3>Android</h3><p>Android 10 or newer, every phone</p></a><a class="card" href="https://github.com/Hassi76/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-Windows.exe"><h3>Windows</h3><p>Windows 10 and 11</p></a><a class="card" href="https://github.com/Hassi76/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-macOS-AppleSilicon.zip"><h3>macOS</h3><p>Apple silicon</p></a><a class="card" href="https://github.com/Hassi76/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-macOS-Intel.zip"><h3>macOS Intel</h3><p>Older Macs</p></a><a class="card" href="https://github.com/Hassi76/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-Linux.deb"><h3>Linux .deb</h3><p>KDE neon, Ubuntu 24.04 and Debian</p></a><a class="card" href="https://github.com/Hassi76/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-Linux.AppImage"><h3>Linux AppImage</h3><p>One file, any system</p></a></div>
-<p>The Linux files are tested on Ubuntu 24.04 and KDE neon. The macOS app has not been run on a real Mac yet. <a href="https://github.com/Hassi76/appy-music/issues">Tell us</a> if it does not start. Install steps are on <a href="https://github.com/Hassi76/appy-music#download">GitHub</a>.</p>
-<h2>Questions</h2>
-<details><summary>What is Appy Music?</summary><p>A free, open source music player for Android, Windows, macOS and Linux. It plays the songs on your device, YouTube Music, and free lossless recordings from the Internet Archive, and its Automix blends one song into the next like a DJ.</p></details><details><summary>Is Appy Music the same as Apple Music?</summary><p>No. Appy Music is an independent open source project. It is not made by, or connected to, Apple.</p></details><details><summary>Is it free?</summary><p>Yes. There is no price, no account to make and no adverts of its own. The code is public under the GNU GPL v3.</p></details><details><summary>How does Automix work?</summary><p>It finds the tempo, beat, key and vocals of each song on your own device, then lines the two songs up and blends them. If a song has not been measured in time, you get an ordinary crossfade.</p></details><details><summary>Does it play lossless FLAC?</summary><p>Yes. Your own FLAC files play as they are, and free FLAC concerts and netlabel releases are built in. Chart albums are not included. On Android you can also add a Navidrome, Subsonic or WebDAV server.</p></details><details><summary>Does it run on older phones?</summary><p>It needs Android 10 or newer and works on 32-bit phones. Every heavy effect has its own switch, so it can be made much lighter.</p></details><details><summary>Is there an iPhone version?</summary><p>No.</p></details>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+<a class="brand" href="#top"><svg viewBox="27 27 54 54" aria-hidden="true"><path transform="translate(4.6 107) scale(1 -1)" fill="currentColor" d="M42,38.2a2.6,2.6 0 0 1 2.1,-2.55l22.6,-4.6a2.2,2.2 0 0 1 2.65,2.15V62.6a7.6,6.6 0 1 1 -4.2,-5.9V42.6L46.2,46.5V69a7.6,6.6 0 1 1 -4.2,-5.9Z"/></svg>Appy Music</a>
+<a class="t" href="#automix">Automix</a><a class="t" href="#screens">Screens</a><a class="t" href="#customise">Customise</a><a class="t" href="https://github.com/Velqoradevs/appy-music">GitHub</a>
+<a class="btn main" href="#download">Download</a>
+</header>
+<main id="main">
+<section class="hero" id="top">
+<canvas class="field" data-field="dots" aria-hidden="true"></canvas>
+<div class="lens"><img src="icon.webp" width="500" height="500" alt="Appy Music logo, an upside-down music note" fetchpriority="high"><canvas aria-hidden="true"></canvas></div>
+<h1 data-split="words" data-invert>The free music player that mixes like a DJ</h1>
+<p class="sub dim">Appy Music finds the beat in every song and lines the next one up with it. It plays your own files, YouTube Music and free lossless recordings.</p>
+<div class="get">
+<a class="btn main" data-os="android" href="https://github.com/Velqoradevs/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-Android.apk">Download for Android</a>
+<a class="btn" data-os="windows" href="https://github.com/Velqoradevs/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-Windows.exe">Windows</a>
+<a class="btn" data-os="iphone" href="https://github.com/Velqoradevs/appy-music/releases/latest">iPhone</a>
+<a class="btn" href="#download">macOS</a>
+<a class="btn" href="#download">Linux</a>
+</div>
+</section>
+
+<section class="mix" id="automix">
+<div class="txt"><h2 data-split="letters">Hear Automix work</h2>
+<p class="dim">Press play, then switch between the two. Try it with two songs of your own: they stay on your device. The app goes further and listens for key and vocals too.</p></div>
+<div class="deck">
+<canvas id="beats" role="img" aria-label="The beats of two songs moving past a line"></canvas>
+<div class="fade"><span data-bpm="115 BPM">Funky Chunk</span><input id="fader" type="range" min="0" max="100" value="50" aria-label="Fade between song one and song two" data-label="Drag"><span data-bpm="124 BPM">Miami Viceroy</span></div>
+<div class="ctl"><button class="btn main" id="play" type="button">Play both songs</button>
+<div class="seg"><button type="button" aria-pressed="true">Plain fade</button><button type="button" aria-pressed="false">Automix</button></div></div>
+<div class="own"><label class="btn"><input type="file" accept="audio/*">Change song one</label><label class="btn"><input type="file" accept="audio/*">Change song two</label></div>
+<p class="note dim" id="say" aria-live="polite">Two songs at their own tempo. The beats drift apart and trip over each other.</p>
+<p class="note dim">Funky Chunk and Miami Viceroy by <a href="https://incompetech.com">Kevin MacLeod</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, shortened and tempo changed.</p>
+</div>
+</section>
+
+<section class="lyrics" id="lyrics"><p class="wide" data-split="words">Lyrics light up word by word as they are sung. When a song only has timing for each line, you get it line by line.</p></section>
+
+<section class="src" id="sources">
+<div><h2 data-split="letters">Your files</h2><p class="dim">Every song already on your phone or computer. Add a Navidrome, Subsonic or WebDAV server on Android.</p></div>
+<div><h2 data-split="letters">YouTube Music</h2><p class="dim">Search it and play. Sign in with Google for your playlists and home feed.</p></div>
+<div><h2 data-split="letters">Free FLAC</h2><p class="dim">Live concerts and netlabel releases from the Internet Archive, with nothing to set up. Chart albums are not included.</p></div>
+</section>
+
+<section class="phones" id="screens">
+<div class="head"><h2 data-split="letters">On your phone</h2><p class="dim">Real screens from the Android app. Drag to look through them.</p></div>
+<div class="slider" data-label="Drag" aria-label="Screens from the Android app">
+<div class="slide"><figure><img src="android-player.webp" width="540" height="1133" loading="lazy" draggable="false" alt="Appy Music on Android: now playing screen with a live FLAC recording"><figcaption>Now playing</figcaption></figure></div>
+<div class="slide"><figure><img src="android-lossless.webp" width="540" height="1133" loading="lazy" draggable="false" alt="Appy Music on Android: search results from the built-in free lossless source"><figcaption>Free lossless, built in</figcaption></figure></div>
+<div class="slide"><figure><img src="android-icons.webp" width="540" height="1133" loading="lazy" draggable="false" alt="Appy Music on Android: twelve app icons to choose from"><figcaption>Twelve icons</figcaption></figure></div>
+<div class="slide"><figure><img src="android-effects.webp" width="540" height="1133" loading="lazy" draggable="false" alt="Appy Music on Android: on and off switches for heavy visual effects"><figcaption>A switch for every heavy effect</figcaption></figure></div>
+<div class="slide"><figure><img src="android-quality.webp" width="540" height="1133" loading="lazy" draggable="false" alt="Appy Music on Android: sound quality settings for Wi-Fi, mobile data and downloads"><figcaption>Sound quality for each network</figcaption></figure></div>
+<div class="slide"><figure><img src="android-colours.webp" width="540" height="1133" loading="lazy" draggable="false" alt="Appy Music on Android: theme and accent colour editor"><figcaption>Your own colours</figcaption></figure></div>
+</div>
+</section>
+
+<section class="custom" id="customise">
+<div class="txt"><h2 data-split="letters">Pick an icon, change the mood</h2><p class="dim">The app comes with twelve icons and lets you set your own colours. Try one here and this page changes with it.</p>
+<div class="pick"><h3>And your cursor</h3><div class="chips"></div></div></div>
+<div class="icons"></div>
+</section>
+
+<section class="desk" id="desktop">
+<div class="head"><h2 data-split="letters">On your computer</h2><div class="seg"><button type="button" aria-pressed="true">Windows</button><button type="button" aria-pressed="false">Linux</button></div></div>
+<div class="stage"><div class="shot"><img src="windows-home.webp" width="1280" height="820" loading="lazy" alt="Appy Music on Windows showing the home page"><img src="linux-home.webp" width="1280" height="820" loading="lazy" hidden alt="Appy Music running on KDE neon"></div></div>
+</section>
+
+<section class="dl" id="download">
+<canvas class="field" data-field="grid" aria-hidden="true"></canvas>
+<h2 data-split="letters">Download Appy Music 1.0.0</h2>
+<p class="dim">Free, with no account to make and no adverts of its own. The Linux files are tested on Ubuntu 24.04 and KDE neon. The macOS app has not been run on a real Mac yet, so <a href="https://github.com/Velqoradevs/appy-music/issues">tell us</a> if it does not start.</p>
+<div class="files">
+<a class="file big" data-os="android" data-label="Download" href="https://github.com/Velqoradevs/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-Android.apk"><h3>Android</h3><span><b>Android 10 or newer</b>79 MB</span></a>
+<a class="file big" data-os="iphone" data-label="Coming soon" href="https://github.com/Velqoradevs/appy-music/releases/latest"><h3>iPhone</h3><span><b>iOS 18 or newer</b><em>Coming soon</em></span></a>
+<a class="file big" data-os="windows" data-label="Download" href="https://github.com/Velqoradevs/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-Windows.exe"><h3>Windows</h3><span><b>Windows 10 and 11</b>149 MB</span></a>
+<a class="file" data-os="mac" data-label="Download" href="https://github.com/Velqoradevs/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-macOS-AppleSilicon.zip"><h3>macOS</h3><span><b>Apple silicon</b>150 MB</span></a>
+<a class="file" data-os="mac" data-label="Download" href="https://github.com/Velqoradevs/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-macOS-Intel.zip"><h3>macOS Intel</h3><span><b>Older Macs</b>154 MB</span></a>
+<a class="file" data-os="linux" data-label="Download" href="https://github.com/Velqoradevs/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-Linux.deb"><h3>Linux .deb</h3><span><b>Ubuntu 24.04, Debian, KDE neon</b>129 MB</span></a>
+<a class="file" data-os="linux" data-label="Download" href="https://github.com/Velqoradevs/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-Linux.AppImage"><h3>Linux AppImage</h3><span><b>One file, any system</b>146 MB</span></a>
+<a class="file" data-os="android" data-label="Download" href="https://github.com/Velqoradevs/appy-music/releases/download/v1.0.0/AppyMusic-1.0.0-Android-arm64.apk"><h3>Android arm64</h3><span><b>Smaller, for recent phones</b>54 MB</span></a>
+<a class="file" data-label="Open" href="https://github.com/Velqoradevs/appy-music"><h3>Source code</h3><span><b>GNU GPL v3</b>GitHub</span></a>
+</div>
+</section>
+
+<section class="faq" id="questions"><h2 data-split="letters">Questions</h2><div>
+<details><summary>What is Appy Music?</summary><p>A free, open source music player for Android, Windows, macOS and Linux. It plays the songs on your device, YouTube Music, and free lossless recordings from the Internet Archive, and its Automix blends one song into the next like a DJ.</p></details>
+<details><summary>Is Appy Music the same as Apple Music?</summary><p>No. Appy Music is an independent open source project. It is not made by, or connected to, Apple.</p></details>
+<details><summary>Is it free?</summary><p>Yes. There is no price, no account to make and no adverts of its own. The code is public under the GNU GPL v3.</p></details>
+<details><summary>How does Automix work?</summary><p>It finds the tempo, beat, key and vocals of each song on your own device, then lines the two songs up and blends them. If a song has not been measured in time, you get an ordinary crossfade.</p></details>
+<details><summary>Does it play lossless FLAC?</summary><p>Yes. Your own FLAC files play as they are, and free FLAC concerts and netlabel releases are built in. Chart albums are not included. On Android you can also add a Navidrome, Subsonic or WebDAV server.</p></details>
+<details><summary>Does it run on older phones?</summary><p>It needs Android 10 or newer and works on 32-bit phones. Every heavy effect has its own switch, so it can be made much lighter.</p></details>
+<details><summary>Is there an iPhone version?</summary><p id="iosfaq">It is being built and tested now. The iPhone button on this page becomes the download as soon as it is released.</p></details>
+</div></section>
 </main>
-<footer>Appy Music is free software under the <a href="https://github.com/Hassi76/appy-music/blob/main/LICENSE">GNU GPL v3</a>, built on <a href="https://github.com/TeamBitChord/BitChord">BitChord</a> and <a href="https://github.com/Hassi76/appy-music/blob/main/NOTICE.md">other open source work</a>. YouTube Music is reached unofficially and may stop working. Not connected to Apple, Google, YouTube or the Internet Archive.</footer>
+<footer>
+<div class="end"><svg viewBox="27 27 54 54" role="img" aria-label="Appy Music logo"><path transform="translate(4.6 107) scale(1 -1)" fill="currentColor" d="M42,38.2a2.6,2.6 0 0 1 2.1,-2.55l22.6,-4.6a2.2,2.2 0 0 1 2.65,2.15V62.6a7.6,6.6 0 1 1 -4.2,-5.9V42.6L46.2,46.5V69a7.6,6.6 0 1 1 -4.2,-5.9Z"/><g fill="var(--bg)"><ellipse class="pupil" data-x="43.2" data-y="37.9" cx="43.2" cy="37.9" rx="2.9" ry="2.7"/><ellipse class="pupil" data-x="66.35" data-y="44.3" cx="66.35" cy="44.3" rx="2.9" ry="2.7"/></g></svg><p class="wide">Press play.</p></div>
+<p class="small">Appy Music is free software under the <a href="https://github.com/Velqoradevs/appy-music/blob/main/LICENSE">GNU GPL v3</a>, built on <a href="https://github.com/TeamBitChord/BitChord">BitChord</a> and <a href="https://github.com/Velqoradevs/appy-music/blob/main/NOTICE.md">other open source work</a>. YouTube Music is reached unofficially and may stop working. Songs in the Automix demo: excerpts of Funky Chunk and Miami Viceroy by Kevin MacLeod (<a href="https://incompetech.com">incompetech.com</a>), with the tempo changed, under <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0</a>. Not connected to Apple, Google, YouTube or the Internet Archive.</p>
+</footer>
+<dialog aria-labelledby="dt"><h2 id="dt"></h2><p></p><img src="site/qr.svg" width="172" height="172" alt="QR code that opens the Android download on your phone" loading="lazy" hidden><div class="row"><a class="btn main" id="go" data-os="android" href="#" hidden></a><button class="btn" id="copy" type="button" hidden>Copy link</button><button class="btn" id="shut" type="button">Close</button></div></dialog>
+<canvas id="trail" aria-hidden="true"></canvas><div id="blob" aria-hidden="true"><i></i><b></b></div>
+<script src="site/gsap.min.js" defer></script><script src="site/ScrollTrigger.min.js" defer></script><script src="site/smooothy.min.js" defer></script><script src="site/mix.js" defer></script><script src="site/app.js" defer></script>
 </body>
 </html>
