@@ -59,7 +59,7 @@ for (const [id, [name, bg, fg]] of Object.entries(ICONS)) {
 
 /* ---------- Hero logo: liquid that follows the pointer ---------- */
 (() => {
-  const box = $('.lens'), cv = $('canvas', box), gl = cv.getContext('webgl', { premultipliedAlpha: false, alpha: true });
+  const box = $('.lens'), cv = $('canvas', box), gl = cv.getContext('webgl');
   if (!gl || calm) return;
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
   const pr = gl.createProgram();
@@ -67,9 +67,8 @@ for (const [id, [name, bg, fg]] of Object.entries(ICONS)) {
   gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision highp float;varying vec2 u;uniform sampler2D t;uniform vec4 p[12];uniform float T;
     void main(){vec2 d=vec2(sin(u.y*9.+T*1.1),cos(u.x*8.+T*.9))*.0045;
     for(int i=0;i<12;i++){vec2 q=u-p[i].xy;d-=p[i].zw*exp(-dot(q,q)*34.);}
-    float s=min(length(d)*3.,.5);vec4 m=texture2D(t,u+d);
-    float r=texture2D(t,u+d*(1.+s)).r,b=texture2D(t,u+d*(1.-s)).b;
-    float e=min(min(u.x,1.-u.x),min(u.y,1.-u.y));gl_FragColor=vec4(r,m.g,b,m.a*smoothstep(0.,.07,e));}`));
+    float s=min(length(d)*3.,.5);vec4 m=texture2D(t,u+d),r=texture2D(t,u+d*(1.+s)),b=texture2D(t,u+d*(1.-s));
+    float e=min(min(u.x,1.-u.x),min(u.y,1.-u.y));gl_FragColor=vec4(r.r,m.g,b.b,max(m.a,max(r.a,b.a)))*smoothstep(0.,.07,e);}`));
   gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return;
   gl.useProgram(pr); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -77,7 +76,7 @@ for (const [id, [name, bg, fg]] of Object.entries(ICONS)) {
   const uP = gl.getUniformLocation(pr, 'p'), uT = gl.getUniformLocation(pr, 'T');
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const img = $('img', box); let ready = false;
   paintLens = () => {
     const S = 640, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), ic = ICONS[theme];
